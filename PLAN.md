@@ -6,7 +6,7 @@
 > selesai. Jangan menandai selesai tanpa bukti (CI hijau / hasil tes / log).
 > Salinan kerja file ini di repo: `PLAN.md` (root).
 
-Status: **Fase 0 belum dimulai** (draft plan, menunggu mode build).
+Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, APK `Kibox-1.0.apk` di release `ci-latest`).
 
 ---
 
@@ -300,17 +300,17 @@ kibox/
 
 ### Fase 1 — Engine gabungan & host VM multi-game (tanpa mod)
 
-- [ ] 1.1 Merge Bcore: basis swlBox + port proxy GMS/akun dari bokuBOX; hapus cleanup GMS; rename makro ke `KIBOX_RELEASE`
-- [ ] 1.2 Bangun `libkibox.so` (Bcore saja), rename `NativeCore` load `kibox`, export map host
-- [ ] 1.3 Kerangka app `aeeL.kibox` ("Kibox", 1.0/1000): `App.kt`, manifest, `BoxClientConfiguration`, tema/ikon/string/net security config
-- [ ] 1.4 Gabung container: split APK + NativeLibraryHook (swlBox) + salin data + playtime; parameterisasi game (hapus `Game.current` tunggal)
-- [ ] 1.5 `GameCatalog` + `GameInfo` (boku, swl); status clone per `(game, space)`; stop semua proses guest game/space lain sebelum launch
-- [ ] 1.6 Playtime per `(game, space)` + penyimpanan & unit test
-- [ ] 1.7 UI beranda + halaman game + space + salin data + playtime (integrasikan hasil brief UI Claude dari `.kibox/briefs/kibox-ui-brief.zip` dengan state/kontrak nyata)
-- [ ] 1.8 Unit test lama ikut pindah + test baru (catalog, playtime, space)
-- [ ] 1.9 `build.yml` hijau: test + `assembleRelease`, artifact `kibox-apk`, release `ci-latest`
+- [x] 1.1 Merge Bcore: basis swlBox + port proxy GMS/akun dari bokuBOX; hapus cleanup GMS; rename makro ke `KIBOX_RELEASE`
+- [x] 1.2 Bangun `libkibox.so` (Bcore saja), rename `NativeCore` load `kibox`, export map host
+- [x] 1.3 Kerangka app `aeeL.kibox` ("Kibox", 1.0/1000): `App.kt`, manifest, `BoxClientConfiguration`, tema/ikon/string/net security config
+- [x] 1.4 Gabung container: split APK + NativeLibraryHook (swlBox) + salin data + playtime; parameterisasi game (hapus `Game.current` tunggal)
+- [x] 1.5 `GameCatalog` + `GameInfo` (boku, swl); status clone per `(game, space)`; stop semua proses guest game/space lain sebelum launch
+- [x] 1.6 Playtime per `(game, space)` + penyimpanan & unit test
+- [x] 1.7 UI beranda + halaman game + space + salin data + playtime (integrasikan hasil brief UI Claude dari `.kibox/briefs/kibox-ui-brief.zip` dengan state/kontrak nyata)
+- [x] 1.8 Unit test lama ikut pindah + test baru (catalog, playtime, space)
+- [x] 1.9 `build.yml` hijau: test + `assembleRelease`, artifact `kibox-apk`, release `ci-latest`
 - [ ] 1.10 Verifikasi perangkat: Boku & SWL clone + jalan vanilla di Default & space tambahan, salin data, hapus space; log sehat
-- [ ] 1.11 Update Progress Log
+- [x] 1.11 Update Progress Log
 
 ### Fase 2 — Pipeline mod, runtime, unduhan
 
@@ -406,3 +406,4 @@ tabel ini).
 | 2026-12-31 | Plan | Draft plan dibuat; belum ada perubahan kode/repo |
 | 2026-12-31 | Plan | Mirror publik `kibox-mods` & strategi secrets dikunci; brief UI Claude dibuat (`kibox-ui-brief.zip`) |
 | 2026-12-31 | Build | Fase 0 selesai: workspace `.kibox/{kibox,artifacts,briefs}` terisi, repo `aeeL211/kibox` (private) + `aeeL211/kibox-mods` (public) dibuat, commit awal `917be0a` di-push, 4 secrets `BOKU_*` terpasang di repo `kibox`, brief UI disalin ke `.kibox/briefs/` |
+| 2026-12-31 | Build | Fase 1.1–1.9 selesai di commit `b0d2650`: Bcore merge (proxy akun/GMS, `KIBOX_RELEASE`, `libkibox.so` via CMake, `NativeCore` load `kibox`), app `aeeL.kibox` 1.0/1000, `RealKiboxBackend` + `BlackBoxEngine` multi-game, `GameCatalog`, UI hasil brief Claude terintegrasi, playtime per `(game, space)`, unit test (`GameCatalogTest`, `SpaceSelectionTest`, `PlayTimeTrackerTest`). CI `52888743649` hijau (Test + Build + Publish release); release `ci-latest` berisi `Kibox-1.0.apk` 1.366.682 byte, `minSdk 24`, `targetSdk 28`, hanya `lib/arm64-v8a/libkibox.so`, tanpa mod/microG. Upload artifact memberi peringatan kuota storage (continue-on-error, tidak memblokir rilis). Aturan AGENTS ditambah (muat skill relevan tiap tugas, larangan komentar pemisah `---`/`===`, kerja produktif saat menunggu CI) dan `docs/MOD_PACKAGE.md` dibuat. 1.10 menunggu verifikasi perangkat operator (tidak ada adb di lingkungan agent). |
