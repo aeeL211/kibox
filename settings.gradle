@@ -31,10 +31,11 @@ include ':engine:Bcore'
 include ':engine:black-reflection'
 include ':engine:compiler'
 // The host-facing mod contract is small and ships inside the APK. The mod
-// packages themselves become downloadable .kmod archives in Phase 2.
+// modules build downloadable .kmod packages in publish.yml; the host APK never
+// depends on them.
 include ':mods:api'
-// include ':mods:boku'
-// include ':mods:swl'
+include ':mods:boku'
+include ':mods:swl'
 
 // The engine modules are vendored third-party code. Their Gradle project names
 // stay as they are; only the directory each one builds from moved.

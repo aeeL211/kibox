@@ -94,15 +94,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_aeeL_mods_BootstrapKt_nativeStart(JNIEnv *env, jclass) {
   JavaVM *vm = nullptr;
   if (env->GetJavaVM(&vm) != JNI_OK) return;
-  // The engine owns JNI_OnLoad because the container loads this library in
-  // every process. The menu starts only when Bootstrap calls this, which is
-  // after the game process exists and the Unity activity is up.
+  // Bootstrap calls this from the guest process after the mod package is
+  // loaded, when the game process exists and the Unity activity is up.
   setupMod(vm, env);
 
-  // The menu classes exist only when an APK merged with the template loads this
-  // library. If the library is injected into the stock game, they are not
-  // registered. The hooks must still run with their default switches, so the
-  // code logs a failed registration and does not abort loading.
+  // The menu classes come from classes.dex next to this library in the mod
+  // package. Registration failure is logged instead of aborting the hooks.
   bool menuRegistered = true;
   if (registerBridge(env) != 0) menuRegistered = false;
   if (registerFeatures(env) != 0) menuRegistered = false;

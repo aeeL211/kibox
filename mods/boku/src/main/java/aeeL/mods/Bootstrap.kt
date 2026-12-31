@@ -1,50 +1,29 @@
 package aeeL.mods
 
+import aeeL.kibox.mods.ModContext
+import aeeL.kibox.mods.ModEntry
 import aeeL.mods.data.CrashHandler
+import aeeL.mods.ui.Theme
 import aeeL.mods.util.Log
-import android.app.Application
-import android.content.Context
 
 /**
- * Loads the native library and starts the menu in the game process. The
- * container attaches the menu to the game's own window, so no overlay
- * permission is needed.
+ * Entry class of the downloadable boku mod. The host verifies and extracts the
+ * package, then instantiates this class through DexClassLoader inside the
+ * guest process. The native library is loaded from the package directory.
  */
-class Bootstrap private constructor() {
-
-    companion object {
-        init {
-            // Must match the CMake target and the name the target table is bound to.
-            System.loadLibrary("boku")
-            // The library also carries the container engine, whose JNI_OnLoad runs
-            // on load. The menu starts only here, in the process that shows it.
-            nativeStart()
-            // Native appends to the file Java opened, and installs the crash
-            // handler before ShadowHook replaces the signal handlers.
-            Log.onNativeLoaded()
-        }
-
-        private var containerWindow: MenuWindow? = null
-
-        /**
-         * Container mode. The game runs inside the box, so there is no service to
-         * start: the menu window belongs to the guest process and is attached to
-         * the game activity when it resumes.
-         */
-        @JvmStatic
-        fun startInContainer(host: Context?, guest: Application?) {
-            if (host == null || guest == null || containerWindow != null) {
-                return
-            }
-            Log.init(host)
-            CrashHandler.install(host)
-            val window = MenuWindow(guest, host)
-            containerWindow = window
-            window.open()
-            Log.i(Log.TAG_APP, "Menu started in container")
-        }
+class Bootstrap : ModEntry {
+    override fun start(ctx: ModContext) {
+        System.load(ctx.nativeLibraryPath)
+        nativeStart()
+        Log.init(ctx.hostContext)
+        Log.onNativeLoaded()
+        CrashHandler.install(ctx.hostContext)
+        Theme.setAssetDirectory(ctx.assetsDir)
+        val window = MenuWindow(ctx.guestApplication, ctx.hostContext)
+        window.open()
+        Log.i(Log.TAG_APP, "Menu started from mod package")
     }
 }
 
-/** Starts the menu native side; implemented in `libboku.so` (`menu/setup.cpp`). */
+/** Starts the menu native side; implemented in `libbokumod.so` (`menu/setup.cpp`). */
 private external fun nativeStart()

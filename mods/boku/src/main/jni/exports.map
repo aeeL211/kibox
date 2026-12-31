@@ -1,9 +1,8 @@
-/* The runtime resolves JNI_OnLoad by name when Java loads the library; the menu
- * entry point is called from Bootstrap after that. Everything else, including
- * the whole container engine and ShadowHook, stays local. */
+/* The mod entry class resolves the native start method by JNI name after
+ * loading the library. Everything else, including ShadowHook internals, stays
+ * local. */
 {
   global:
-    JNI_OnLoad;
     Java_aeeL_mods_BootstrapKt_nativeStart;
   local:
     *;

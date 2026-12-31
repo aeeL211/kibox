@@ -1,5 +1,6 @@
-// The bokuLGL menu compiled into the box. The sources are a pinned snapshot of
-// aeeL211/bokuLGL under src/main/, so the box builds without a second repository.
+// The bokuLGL menu packaged as a downloadable .kmod. The sources are a pinned
+// snapshot of aeeL211/bokuLGL under src/main/, so the mod builds without a
+// second repository. Nothing here is bundled into the host APK.
 plugins {
     alias(libs.plugins.android.library)
 }
@@ -8,13 +9,13 @@ android {
     namespace = 'aeeL.mods'
     compileSdk = rootProject.ext.compileSdkVersion
     compileSdkMinor = rootProject.ext.compileSdkMinor
-    // The box pins one NDK for every module; CI installs exactly this one.
+    // The repo pins one NDK for every module; CI installs exactly this one.
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        // libboku.so and the IL2CPP API need Android 7.0.
+        // libbokumod.so and the IL2CPP API need Android 7.0.
         minSdk = 24
-        // bokuLGL ships one ABI, and the game does too.
+        // The mod ships one ABI, arm64-v8a only.
         ndk {
             abiFilters.add('arm64-v8a')
         }
@@ -51,4 +52,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
     }
+}
+
+dependencies {
+    // The host classloader provides the mod contract at runtime.
+    compileOnly project(':mods:api')
 }

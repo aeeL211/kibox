@@ -34,6 +34,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 
 object Theme {
     @JvmField
@@ -153,15 +154,28 @@ object Theme {
 
     private const val FONT_ASSET_PATH = "fonts/itim.ttf"
     private var cachedFont: Typeface? = null
+    private var fontFile: File? = null
+
+    /** Points the font loader at the extracted mod package's assets directory. */
+    @JvmStatic
+    fun setAssetDirectory(directory: File) {
+        fontFile = File(directory, FONT_ASSET_PATH)
+        cachedFont = null
+    }
 
     @JvmStatic
     fun font(context: Context): Typeface? {
         if (cachedFont == null) {
             try {
-                cachedFont = Typeface.createFromAsset(
-                    context.applicationContext.assets,
-                    FONT_ASSET_PATH
-                )
+                val file = fontFile
+                cachedFont = if (file != null && file.isFile) {
+                    Typeface.createFromFile(file)
+                } else {
+                    Typeface.createFromAsset(
+                        context.applicationContext.assets,
+                        FONT_ASSET_PATH
+                    )
+                }
             } catch (t: Throwable) {
                 Log.d("Theme", "Failed to load font", t)
                 cachedFont = Typeface.DEFAULT

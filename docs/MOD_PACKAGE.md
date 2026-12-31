@@ -34,11 +34,17 @@ Example:
   "abi": "arm64-v8a",
   "native": "lib/arm64-v8a/libswlmod.so",
   "dex": null,
-  "entry": "aeeL.mods.swl.Entry",
   "settings": [
     {"type": "toggle", "key": "free_iap", "label": "Pembelian gratis", "default": true},
+    {"type": "toggle", "key": "infinity_pack", "label": "Paket infinity", "default": true},
+    {"type": "toggle", "key": "no_ads", "label": "Tanpa iklan", "default": true},
+    {"type": "toggle", "key": "unlock_skins", "label": "Buka semua skin", "default": false},
+    {"type": "toggle", "key": "unlock_achievements", "label": "Buka achievement", "default": false},
+    {"type": "toggle", "key": "hold_spell_buy", "label": "Tahan tombol beli spell", "default": false},
+    {"type": "toggle", "key": "control_all_units", "label": "Kontrol semua unit", "default": false},
     {"type": "number", "key": "control_all_mode", "label": "Mode kontrol semua unit",
-     "min": 0, "max": 1, "step": 1, "default": 0}
+     "min": 0, "max": 1, "step": 1, "default": 0,
+     "options": ["Pemain saja", "Semua unit"]}
   ],
   "files": {
     "lib/arm64-v8a/libswlmod.so": "<sha256>"

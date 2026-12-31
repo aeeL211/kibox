@@ -18,6 +18,7 @@ class ModContext(
     val modId: String,
     val versionCode: Long,
     val nativeLibraryPath: String,
+    val assetsDir: File,
     val filesDir: File,
     val cacheDir: File,
     val settings: Map<String, String>,

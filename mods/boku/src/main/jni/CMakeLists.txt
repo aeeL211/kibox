@@ -29,10 +29,10 @@ if(NOT DEFINED ANDROID_ABI OR NOT ANDROID_ABI MATCHES "^arm64-v8a$")
     "Use the NDK toolchain file with arm64-v8a.")
 endif()
 
-# ShadowHook is vendored as source (v2.0.1) and built into libboku.so as a
+# ShadowHook is vendored as source (v2.0.1) and built into libbokumod.so as a
 # static archive. Upstream only publishes a shared library through Prefab, but
-# this mod is injected as one .so; the static build keeps that contract and
-# avoids a second libshadowhook.so in the game process.
+# this mod ships as one .so inside its .kmod package; the static build keeps
+# that contract and avoids a second libshadowhook.so in the game process.
 set(SHADOWHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../third_party/shadowhook")
 if(NOT EXISTS "${SHADOWHOOK_DIR}/shadowhook.c")
   message(FATAL_ERROR "ShadowHook sources not found in ${SHADOWHOOK_DIR}")
@@ -43,8 +43,7 @@ file(GLOB SHADOWHOOK_SOURCES CONFIGURE_DEPENDS
   "${SHADOWHOOK_DIR}/arch/arm64/*.S"
   "${SHADOWHOOK_DIR}/common/*.c"
   "${SHADOWHOOK_DIR}/third_party/*/*.c")
-# sh_jni.c defines a second JNI_OnLoad and the Java API; the engine keeps the
-# only JNI_OnLoad in libboku.so.
+# sh_jni.c defines a JNI_OnLoad and a Java API this mod does not use.
 list(FILTER SHADOWHOOK_SOURCES EXCLUDE REGEX "/sh_jni\\.c$")
 add_library(shadowhook STATIC ${SHADOWHOOK_SOURCES})
 set_target_properties(shadowhook PROPERTIES
@@ -70,49 +69,6 @@ target_include_directories(shadowhook PRIVATE
   "${SHADOWHOOK_DIR}/third_party/bsd"
   "${SHADOWHOOK_DIR}/third_party/lss")
 
-# The container engine (Bcore) used to be a second library, libblackbox.so. It
-# is linked into libboku.so instead: one JNI_OnLoad for the engine, one menu
-# entry point called from Java, and one copy of xdl and the C++ runtime.
-set(BLACKBOX_DIR
-  "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../third_party/blackbox/Bcore/src/main/cpp")
-if(NOT EXISTS "${BLACKBOX_DIR}/BoxCore.cpp")
-  message(FATAL_ERROR "Bcore sources not found in ${BLACKBOX_DIR}")
-endif()
-set(BLACKBOX_SOURCES
-  "${BLACKBOX_DIR}/BoxCore.cpp"
-  "${BLACKBOX_DIR}/hidden_api.cpp"
-  "${BLACKBOX_DIR}/IO.cpp"
-  "${BLACKBOX_DIR}/Utils/elf_util.cpp"
-  "${BLACKBOX_DIR}/Utils/HexDump.cpp"
-  "${BLACKBOX_DIR}/Hook/DexFileHook.cpp"
-  "${BLACKBOX_DIR}/Hook/FileSystemHook.cpp"
-  "${BLACKBOX_DIR}/Hook/VMClassLoaderHook.cpp"
-  "${BLACKBOX_DIR}/Hook/UnixFileSystemHook.cpp"
-  "${BLACKBOX_DIR}/Hook/BinderHook.cpp"
-  "${BLACKBOX_DIR}/Hook/BaseHook.cpp"
-  "${BLACKBOX_DIR}/JniHook/JniHook.cpp")
-add_library(blackbox STATIC ${BLACKBOX_SOURCES})
-target_compile_options(blackbox PRIVATE
-  -Oz
-  -flto
-  # The engine keeps upstream's exception and RTTI support: its try/catch blocks
-  # guard calls into game and libc++ code.
-  -fexceptions
-  -frtti
-  -fms-extensions
-  -fvisibility=hidden
-  -fno-stack-protector
-  -fno-ident
-  -ffunction-sections
-  -fdata-sections
-  # Log.h compiles the verbose logging out in release builds.
-  -DBOKU_RELEASE)
-target_include_directories(blackbox PRIVATE
-  "${BLACKBOX_DIR}"
-  # The engine calls xdl_open for libandroid_runtime and reads loaded ELFs
-  # through the one xdl copy ShadowHook already vendors.
-  "${SHADOWHOOK_DIR}/third_party/xdl")
-
 # File logging is on by default; -DBOKU_LOG=OFF drops it for the smallest .so.
 option(BOKU_LOG "Enable file logging" ON)
 
@@ -136,7 +92,7 @@ add_custom_command(
 add_custom_target(targets_generated DEPENDS "${TARGETS_HEADER}" "${TARGETS_SOURCE}")
 set_source_files_properties("${TARGETS_SOURCE}" PROPERTIES GENERATED TRUE)
 
-# menu side of the template: Java bridge, feature list and the single JNI_OnLoad.
+# menu side of the template: Java bridge, feature list and the native start entry.
 set(MENU_SOURCES
   menu/feature_list.cpp
   menu/menu.cpp
@@ -243,9 +199,8 @@ target_link_options(boku PRIVATE
   # Inline hook engines identify proxies by address. Safe ICF only folds
   # functions whose address is never taken, so two hook proxies stay distinct.
   -Wl,--icf=safe
-  # Exactly two symbols leave this library: the engine's JNI_OnLoad, which the
-  # runtime calls on load, and the menu entry point Java calls afterwards. The
-  # version script also hides ShadowHook and the engine internals, so
+  # Exactly one symbol leaves this library: the native start entry called from
+  # the mod entry class. The version script hides ShadowHook internals, so
   # --exclude-libs is not needed here.
   -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map
   # CI keeps the CMake output for addr2line and AGP strips the copy inside the
@@ -260,18 +215,8 @@ target_link_options(boku PRIVATE
 
 # ShadowHook: static archive built from the vendored source. dl: dlopen,
 # dlsym, dladdr. log: Android logging used by the template, ShadowHook and the
-# crash handler. blackbox: the container engine sources above; android and z
-# are what the engine itself links against. Whole-archive is required for the
-# engine: nothing in the menu references its entry points, so the linker would
-# otherwise drop the object that exports JNI_OnLoad. unwind: the engine compiles
-# with exceptions on, so its try/catch blocks need the unwinder the NDK ships
-# as a static archive.
-target_link_libraries(boku PRIVATE
-  shadowhook
-  -Wl,--whole-archive
-  blackbox
-  -Wl,--no-whole-archive
-  dl log android z unwind)
+# crash handler.
+target_link_libraries(boku PRIVATE shadowhook dl log android z unwind)
 
 if(BOKU_HOOK_DEBUG)
   target_compile_definitions(boku PRIVATE BOKU_HOOK_DEBUG)
@@ -283,9 +228,9 @@ endif()
 
 target_compile_definitions(boku PRIVATE BOKU_BUILD_COMMIT="${BOKU_BUILD_COMMIT_SHORT}")
 
-# Hidden by default. exports.map opens exactly the two JNI entry points.
+# Hidden by default. exports.map opens exactly the JNI entry point.
 set_target_properties(boku PROPERTIES
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN ON
-  OUTPUT_NAME "boku"
+  OUTPUT_NAME "bokumod"
 )

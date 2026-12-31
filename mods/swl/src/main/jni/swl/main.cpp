@@ -1618,24 +1618,17 @@ void* worker(void*) {
   return nullptr;
 }
 
-}  // namespace
-
-extern "C" JNIEXPORT void JNICALL Java_aeeL_mods_BootstrapKt_nativeStart(
-    JNIEnv* env, jclass, jstring settingsPath) {
+void startMod(const char* settingsPath) {
   bool expected = false;
   if (!gStarted.compare_exchange_strong(expected, true)) {
     return;
   }
-  if (env && settingsPath) {
-    const char* path = env->GetStringUTFChars(settingsPath, nullptr);
-    if (path) {
-      size_t length = std::strlen(path);
-      if (length > 0 && length < sizeof(gSettingsPath)) {
-        std::memcpy(gSettingsPath, path, length + 1);
-      } else {
-        LOGE("settings path empty or too long; using defaults");
-      }
-      env->ReleaseStringUTFChars(settingsPath, path);
+  if (settingsPath && *settingsPath) {
+    size_t length = std::strlen(settingsPath);
+    if (length < sizeof(gSettingsPath)) {
+      std::memcpy(gSettingsPath, settingsPath, length + 1);
+    } else {
+      LOGE("settings path too long; using defaults");
     }
   } else {
     LOGE("settings path missing; using defaults");
@@ -1658,4 +1651,53 @@ extern "C" JNIEXPORT void JNICALL Java_aeeL_mods_BootstrapKt_nativeStart(
     gStarted.store(false);
     LOGE("worker thread create failed");
   }
+}
+
+bool readSettingsPath(JNIEnv* env, char* out, size_t capacity) {
+  jclass system = env->FindClass("java/lang/System");
+  if (!system) return false;
+  jmethodID getProperty = env->GetStaticMethodID(
+      system, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;");
+  if (!getProperty) {
+    env->DeleteLocalRef(system);
+    return false;
+  }
+  jstring key = env->NewStringUTF("kibox.mod.settings");
+  if (!key) {
+    env->DeleteLocalRef(system);
+    return false;
+  }
+  jstring value = reinterpret_cast<jstring>(
+      env->CallStaticObjectMethod(system, getProperty, key));
+  env->DeleteLocalRef(key);
+  env->DeleteLocalRef(system);
+  if (!value) return false;
+  const char* text = env->GetStringUTFChars(value, nullptr);
+  if (text) {
+    size_t length = std::strlen(text);
+    if (length > 0 && length < capacity) {
+      std::memcpy(out, text, length + 1);
+    }
+    env->ReleaseStringUTFChars(value, text);
+  }
+  env->DeleteLocalRef(value);
+  return out[0] != '\0';
+}
+
+}  // namespace
+
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+  JNIEnv* env = nullptr;
+  if (!vm ||
+      vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+    LOGE("JNI_OnLoad without JNIEnv");
+    return JNI_VERSION_1_6;
+  }
+  char settingsPath[sizeof(gSettingsPath)] = {};
+  if (!readSettingsPath(env, settingsPath, sizeof(settingsPath))) {
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    LOGE("settings property missing; using defaults");
+  }
+  startMod(settingsPath);
+  return JNI_VERSION_1_6;
 }

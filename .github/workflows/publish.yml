@@ -1,0 +1,102 @@
+# Builds the downloadable mod packages (.kmod) and publishes them with mods.json
+# to the public mirror repository aeeL211/kibox-mods.
+name: Publish mods
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mods/**'
+      - 'tools/package_mods.py'
+      - 'tools/update_mods_index.py'
+      - '.github/workflows/publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Install NDK, CMake, and build tools
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDKM" --sdk_root="$SDK" --install "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-37.2" "build-tools;36.0.0"
+          test -d "$SDK/ndk/30.0.16248370" \
+            || { echo "::error::NDK 30.0.16248370 is not installed"; exit 1; }
+          test -x "$SDK/cmake/4.1.2/bin/cmake" \
+            || { echo "::error::CMake 4.1.2 is not installed"; exit 1; }
+          test -x "$SDK/build-tools/36.0.0/d8" \
+            || { echo "::error::d8 36.0.0 is not installed"; exit 1; }
+
+      - name: Build mod modules
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --no-watch-fs --console=plain \
+            --stacktrace --warning-mode all \
+            :mods:api:assembleRelease :mods:boku:assembleRelease :mods:swl:assembleRelease
+
+      - name: Package .kmod archives
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          api_aar=$(ls mods/api/build/outputs/aar/*.aar | head -n 1)
+          boku_aar=$(ls mods/boku/build/outputs/aar/*.aar | head -n 1)
+          swl_aar=$(ls mods/swl/build/outputs/aar/*.aar | head -n 1)
+          python3 tools/package_mods.py \
+            --sdk "$SDK" \
+            --api-aar "$api_aar" \
+            --boku-aar "$boku_aar" \
+            --swl-aar "$swl_aar" \
+            --out dist
+          ls -l dist dist/meta
+
+      - name: Publish packages to mirror
+        env:
+          MODS_DEPLOY_KEY: ${{ secrets.MODS_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MODS_DEPLOY_KEY:-}" ]; then
+            echo "::error::Missing repository secret MODS_DEPLOY_KEY"
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$MODS_DEPLOY_KEY" > "$HOME/.ssh/kibox-mods"
+          chmod 600 "$HOME/.ssh/kibox-mods"
+          ssh-keyscan github.com >> "$HOME/.ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/kibox-mods -o IdentitiesOnly=yes"
+          rm -rf mirror
+          git clone --depth 1 git@github.com:aeeL211/kibox-mods.git mirror
+          mkdir -p mirror/packages
+          cp dist/*.kmod mirror/packages/
+          python3 tools/update_mods_index.py --dist dist --mirror mirror
+          cd mirror
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mods.json packages
+          if git diff --cached --quiet; then
+            echo "Mirror already up to date"
+          else
+            git commit -m "chore: publish mods from ${GITHUB_SHA::7}"
+            git push origin HEAD:main
+          fi

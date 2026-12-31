@@ -15,6 +15,7 @@ import java.io.File
  */
 object ModHost {
     private const val TAG = "ModHost"
+    private const val SETTINGS_PROPERTY = "kibox.mod.settings"
 
     fun startForGame(host: Context, guest: Application, game: GameInfo, spaceId: Int) {
         try {
@@ -36,19 +37,14 @@ object ModHost {
                 Log.w(TAG, "Mod ${manifest.id} requires a newer host")
                 return
             }
+            for ((path, expectedSha256) in manifest.files) {
+                if (!ModFiles.verify(File(installed.directory, path), expectedSha256)) {
+                    Log.e(TAG, "File $path failed verification for ${manifest.id}")
+                    return
+                }
+            }
             val nativeFile = File(installed.directory, manifest.native)
-            if (!ModFiles.verify(nativeFile, manifest.files.getValue(manifest.native))) {
-                Log.e(TAG, "Native library failed verification for ${manifest.id}")
-                return
-            }
-            val dexPath = manifest.dex
-            val dexFile = dexPath?.let { File(installed.directory, it) }
-            if (dexPath != null && dexFile != null &&
-                !ModFiles.verify(dexFile, manifest.files.getValue(dexPath))
-            ) {
-                Log.e(TAG, "Dex failed verification for ${manifest.id}")
-                return
-            }
+            val dexFile = manifest.dex?.let { File(installed.directory, it) }
             val settings = store.effectiveSettings(manifest, spaceId)
             val settingsFile = store.writeRuntimeSettings(manifest.id, spaceId, settings)
             val filesDir = store.runtimeFilesDir(manifest.id, spaceId)
@@ -66,6 +62,7 @@ object ModHost {
                 modId = manifest.id,
                 versionCode = manifest.versionCode,
                 nativeLibraryPath = nativeFile.absolutePath,
+                assetsDir = File(installed.directory, "assets"),
                 filesDir = filesDir,
                 cacheDir = cacheDir,
                 settings = settings,
@@ -87,7 +84,12 @@ object ModHost {
                 val entry = type.getDeclaredConstructor().newInstance() as ModEntry
                 entry.start(modContext)
             } else {
-                System.load(nativeFile.absolutePath)
+                System.setProperty(SETTINGS_PROPERTY, settingsFile.absolutePath)
+                try {
+                    System.load(nativeFile.absolutePath)
+                } finally {
+                    System.clearProperty(SETTINGS_PROPERTY)
+                }
             }
             Log.i(TAG, "Started mod ${manifest.id} ${manifest.versionName} in space $spaceId")
         } catch (t: Throwable) {
