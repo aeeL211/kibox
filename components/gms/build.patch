@@ -40,7 +40,17 @@ diff --git a/play-services-core/src/main/AndroidManifest.xml b/play-services-cor
 index c8e4ddc..122cdbd 100644
 --- a/play-services-core/src/main/AndroidManifest.xml
 +++ b/play-services-core/src/main/AndroidManifest.xml
-@@ -1325,33 +1325,6 @@
+@@ -22,3 +22,9 @@
++    <permission
++        android:name="com.google.android.gms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
++        android:protectionLevel="signature" />
++    <uses-permission
++        android:name="com.google.android.gms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
++
+     <permission
+         android:name="com.google.android.providers.gsf.permission.READ_GSERVICES"
+         android:label="@string/perm_gsf_read_gservices_label"
+@@ -1325,33 +1331,6 @@
              </intent-filter>
          </service>
  

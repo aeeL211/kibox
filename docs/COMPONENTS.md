@@ -13,8 +13,8 @@ for the build workflow and packaging script:
 - Upstream: `https://github.com/microg/GmsCore.git`
 - Upstream tag: `v0.3.19.252432`
 - Commit: `998388eba3cc2e09deae4a5387c962e3fc6770e4`
-- Build tag: `v0.3.20.252432`
-- Version: `0.3.20.252432` (`versionCode` `252432040`)
+- Build tag: `v0.3.21.252432`
+- Version: `0.3.21.252432` (`versionCode` `252432042`)
 - Package: `com.google.android.gms`
 - License: Apache-2.0, with `LICENSE` and `LICENSES/{Apache-2.0,CC-BY-4.0,CC0-1.0}.txt`
 
@@ -73,8 +73,8 @@ NOTICE                # upstream source, pin and modification summary
   "schema": 1,
   "id": "gms",
   "name": "microG (Play Games)",
-  "versionCode": 252432040,
-  "versionName": "0.3.20.252432",
+  "versionCode": 252432042,
+  "versionName": "0.3.21.252432",
   "minKiboxVersion": 1000,
   "apks": [
     {
@@ -101,9 +101,9 @@ The public index (`mods.json`) carries one entry per component:
   "id": "gms",
   "name": "microG (Play Games)",
   "description": "Layanan Google Play pengganti untuk login akun dan Play Games di dalam ruang.",
-  "versionCode": 252432040,
-  "versionName": "0.3.20.252432",
-  "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432040.kzip",
+  "versionCode": 252432042,
+  "versionName": "0.3.21.252432",
+  "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432042.kzip",
   "size": 23456789,
   "sha256": "<kzip sha256>",
   "minKiboxVersion": 1000,

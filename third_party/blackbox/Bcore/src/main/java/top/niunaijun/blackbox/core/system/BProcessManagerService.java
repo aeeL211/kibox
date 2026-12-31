@@ -315,6 +315,20 @@ public class BProcessManagerService implements ISystemService {
         }
     }
 
+    public List<ProcessRecord> getProcessesAsUser(int userId) {
+        synchronized (mProcessMap) {
+            List<ProcessRecord> result = new ArrayList<>();
+            for (Map<String, ProcessRecord> processes : mProcessMap.values()) {
+                for (ProcessRecord process : processes.values()) {
+                    if (process.userId == userId) {
+                        result.add(process);
+                    }
+                }
+            }
+            return result;
+        }
+    }
+
     public int getBUidByPidOrPackageName(int pid, String packageName) {
         ProcessRecord callingProcess = findProcessByPid(pid);
         if (callingProcess == null) {

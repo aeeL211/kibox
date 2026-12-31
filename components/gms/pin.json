@@ -4,10 +4,10 @@
   "description": "Layanan Google Play pengganti untuk login akun dan Play Games di dalam ruang.",
   "repo": "https://github.com/microg/GmsCore.git",
   "upstreamTag": "v0.3.19.252432",
-  "tag": "v0.3.20.252432",
+  "tag": "v0.3.21.252432",
   "commit": "998388eba3cc2e09deae4a5387c962e3fc6770e4",
-  "versionCode": 252432040,
-  "versionName": "0.3.20.252432",
+  "versionCode": 252432042,
+  "versionName": "0.3.21.252432",
   "package": "com.google.android.gms",
   "license": "Apache-2.0",
   "licenseFiles": [

@@ -28,6 +28,15 @@ change ready. Vendored `third_party/` code keeps its upstream style.
 
 ## Rules
 
+### Absolute rules
+
+- Start working with `edit` as soon as the information is sufficient; do not read the whole repo or write long analyses unless asked.
+- Build the smallest targeted solution: no unrequested abstractions, refactors, or extra features.
+- When a small detail is unclear, pick the simplest assumption and proceed.
+- After editing, run only one relevant verification command and report the result briefly.
+
+### General rules
+
 - **Load the relevant skills before every task.** Always load the skills that
   match the area being worked on (see Required skills above) before reading,
   editing, or verifying code; do not skip this because a skill was loaded in an
@@ -76,5 +85,8 @@ change ready. Vendored `third_party/` code keeps its upstream style.
 - Read `PLAN.md`, `README.md`, and the relevant code before changing anything.
   Keep diffs minimal, keep `third_party/` changes small and explained, and ask
   the operator when a decision is ambiguous, risky, or destructive.
-- Downloads over 30 MB (tools, APKs, binaries, assets) need the operator's
-  confirmation first.
+- Downloads over 30 MB (tools, APKs, binaries, assets), or downloads whose
+  size cannot be determined before starting, need the operator's confirmation
+  first. Check the device and workspace for an existing local copy before
+  downloading anything; never fetch a duplicate of a file already on the
+  device.

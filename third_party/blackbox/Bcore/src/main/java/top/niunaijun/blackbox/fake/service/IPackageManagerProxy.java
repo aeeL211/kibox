@@ -172,7 +172,28 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             appInfo.flags = ApplicationInfo.FLAG_SYSTEM;
             appInfo.uid = 10001; 
             packageInfo.applicationInfo = appInfo;
-            
+
+            try {
+                PackageManager hostPm = BlackBoxCore.getContext().getPackageManager();
+                int flags = Build.VERSION.SDK_INT >= 28
+                        ? PackageManager.GET_SIGNING_CERTIFICATES
+                        : PackageManager.GET_SIGNATURES;
+                PackageInfo hostInfo;
+                try {
+                    hostInfo = hostPm.getPackageInfo("com.android.vending", flags);
+                } catch (PackageManager.NameNotFoundException e) {
+                    hostInfo = hostPm.getPackageInfo("com.google.android.gms", flags);
+                }
+                if (hostInfo != null) {
+                    packageInfo.signatures = hostInfo.signatures;
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        packageInfo.signingInfo = hostInfo.signingInfo;
+                    }
+                }
+            } catch (Exception e) {
+                Slog.w(TAG, "GetPackageInfo: Unable to copy Play Store signature: " + e);
+            }
+
             Slog.d(TAG, "GetPackageInfo: Providing fake Google Play Services info");
             return packageInfo;
         }
@@ -415,6 +436,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String permission = (String) args[0];
             String packageName = (String) args[1];
             
+            if (isDynamicReceiverPermission(permission)) {
+                return PackageManager.PERMISSION_GRANTED;
+            }
             
             if (isAudioPermission(permission)) {
                 Slog.d(TAG, "SimpleAudioPermissionHook: Granting audio permission: " + permission + " to " + packageName);
@@ -445,6 +469,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String permission = (String) args[0];
             String packageName = (String) args[1];
             
+            if (isDynamicReceiverPermission(permission)) {
+                return PackageManager.PERMISSION_GRANTED;
+            }
             
             if (isAudioPermission(permission)) {
                 Slog.d(TAG, "CheckSelfPermission: Granting audio permission: " + permission + " to " + packageName);
@@ -553,7 +580,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         return false;
     }
 
-    
+    private static boolean isDynamicReceiverPermission(String permission) {
+        return permission != null
+                && permission.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
+    }
+
     private static boolean isAudioPermission(String permission) {
         if (permission == null) return false;
         return permission.equals(android.Manifest.permission.RECORD_AUDIO)

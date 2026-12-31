@@ -157,62 +157,59 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[1] = BlackBoxCore.getHostPkg();
                 }
 
-                if (auth.equals("settings")
+                boolean hostProvider = auth.equals("settings")
                         || auth.equals("media")
                         || auth.equals("telephony")
-                        || ((String) auth).contains("com.google.android.gms")
-                        || ((String) auth).contains("com.android.vending")
-                        || ((String) auth).contains("com.google.android.gsf")
-                        || auth.equals("com.google.android.gms.chimera")
                         || auth.equals("com.huawei.android.launcher.settings")
-                        || auth.equals("com.hihonor.android.launcher.settings")) {
+                        || auth.equals("com.hihonor.android.launcher.settings");
+                boolean googleProvider = ((String) auth).contains("com.google.android.gms")
+                        || ((String) auth).contains("com.android.vending")
+                        || ((String) auth).contains("com.google.android.gsf");
+
+                ProviderInfo providerInfo = hostProvider ? null
+                        : BlackBoxCore.getBPackageManager()
+                                .resolveContentProvider(
+                                        (String) auth, GET_META_DATA, BActivityThread.getUserId());
+                if (providerInfo == null && (hostProvider || googleProvider)) {
                     content = invokeProvider(who, method, args);
                     if (content == null) {
                         return null;
                     }
                     ContentProviderDelegate.update(content, (String) auth);
                     return content;
-                } else {
-                    
-
-                    ProviderInfo providerInfo = BlackBoxCore.getBPackageManager()
-                            .resolveContentProvider(
-                                    (String) auth, GET_META_DATA, BActivityThread.getUserId());
-                    if (providerInfo == null) {
-                        
-                        return null;
-                    }
-
-                    
-                    IBinder providerBinder = null;
-                    if (BActivityThread.getAppPid() != -1) {
-                        AppConfig appConfig = BlackBoxCore.getBActivityManager()
-                                .initProcess(
-                                        providerInfo.packageName,
-                                        providerInfo.processName,
-                                        BActivityThread.getUserId());
-                        if (appConfig.bpid != BActivityThread.getAppPid()) {
-                            providerBinder = BlackBoxCore.getBActivityManager()
-                                    .acquireContentProviderClient(providerInfo);
-                        }
-                        args[authIndex] = ProxyManifest.getProxyAuthorities(appConfig.bpid);
-                        args[getUserIndex()] = BlackBoxCore.getHostUserId();
-                    }
-                    if (providerBinder == null)
-                        return null;
-
-                    content = invokeProvider(who, method, args);
-                    if (content == null)
-                        return null;
-                    Reflector.with(content).field("info").set(providerInfo);
-                    Reflector.with(content)
-                            .field("provider")
-                            .set(
-                                    new ContentProviderStub()
-                                            .wrapper(
-                                                    BRContentProviderNative.get().asInterface(providerBinder),
-                                                    providerInfo.packageName));
                 }
+                if (providerInfo == null) {
+                    return null;
+                }
+
+                IBinder providerBinder = null;
+                if (BActivityThread.getAppPid() != -1) {
+                    AppConfig appConfig = BlackBoxCore.getBActivityManager()
+                            .initProcess(
+                                    providerInfo.packageName,
+                                    providerInfo.processName,
+                                    BActivityThread.getUserId());
+                    if (appConfig.bpid != BActivityThread.getAppPid()) {
+                        providerBinder = BlackBoxCore.getBActivityManager()
+                                .acquireContentProviderClient(providerInfo);
+                    }
+                    args[authIndex] = ProxyManifest.getProxyAuthorities(appConfig.bpid);
+                    args[getUserIndex()] = BlackBoxCore.getHostUserId();
+                }
+                if (providerBinder == null)
+                    return null;
+
+                content = invokeProvider(who, method, args);
+                if (content == null)
+                    return null;
+                Reflector.with(content).field("info").set(providerInfo);
+                Reflector.with(content)
+                        .field("provider")
+                        .set(
+                                new ContentProviderStub()
+                                        .wrapper(
+                                                BRContentProviderNative.get().asInterface(providerBinder),
+                                                providerInfo.packageName));
 
                 return content;
             }
@@ -834,7 +831,8 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             MethodParameterUtils.replaceLastUid(args);
             String permission = (String) args[0];
             if (permission.equals(Manifest.permission.ACCOUNT_MANAGER)
-                    || permission.equals(Manifest.permission.SEND_SMS)) {
+                    || permission.equals(Manifest.permission.SEND_SMS)
+                    || isDynamicReceiverPermission(permission)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
             
@@ -854,7 +852,11 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    
+    private static boolean isDynamicReceiverPermission(String permission) {
+        return permission != null
+                && permission.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION");
+    }
+
     private static boolean isAudioPermission(String permission) {
         if (permission == null) return false;
         return permission.equals(Manifest.permission.RECORD_AUDIO)
