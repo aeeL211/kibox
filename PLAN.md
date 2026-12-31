@@ -6,7 +6,7 @@
 > selesai. Jangan menandai selesai tanpa bukti (CI hijau / hasil tes / log).
 > Salinan kerja file ini di repo: `PLAN.md` (root).
 
-Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, `52895955800`, `52898070749`; APK build `98c1b37` 1.392.723 byte, sha256 `39c6aaed771c954a04aa59cf8466620a617ce19bc33721861fb6c1baaa1605e8`, di release `ci-latest`). **Fase 2.1–2.8 selesai** (CI hijau `52890858576`, `52891822628`, `52891822858`, `52892962050`, `52895955800`); 2.11–2.16 selesai (fix mod Boku, warning `isRunningApplication`, ikon beranda, ikon aplikasi baru terintegrasi, brief ikon & brief UI/UX Maxxing); 2.9 menunggu verifikasi perangkat operator.
+Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, `52895955800`, `52898070749`; APK build `98c1b37` 1.392.723 byte, sha256 `39c6aaed771c954a04aa59cf8466620a617ce19bc33721861fb6c1baaa1605e8`, di release `ci-latest`). **Fase 2.1–2.8 selesai** (CI hijau `52890858576`, `52891822628`, `52891822858`, `52892962050`, `52895955800`); 2.11–2.16 selesai (fix mod Boku, warning `isRunningApplication`, ikon beranda, ikon aplikasi baru terintegrasi, brief ikon & brief UI/UX Maxxing); 2.9 menunggu verifikasi perangkat operator. **Fase 3.1–3.4, 3.6, 3.7 selesai**: tombol **Login Google**/**Akun** per space untuk microG + build microG `v0.3.20.252432` (`252432040`) dengan patch Play Games Kibox (profil baru, cloud save/snapshot, leaderboard, pemulihan akun); 3.5 menunggu tes ulang perangkat operator.
 
 ---
 
@@ -159,16 +159,19 @@ NOTICE                # sumber, pin, ringkasan modifikasi
 microG), `minKiboxVersion`, daftar `apks` (`package`, `file`, `sha256`),
 `files`.
 
-Pipeline CI komponen (`components/gms/pin.json` + `build.patch`,
-`docs/COMPONENTS.md`):
-1. Pin source upstream microG: tag `v0.3.19.252432`, commit
-   `998388eba3cc2e09deae4a5387c962e3fc6770e4`, versi `0.3.19.252432` /
-   `252432038`, lisensi Apache-2.0 + `LICENSES/*`. Tidak memakai APK mirror
+Pipeline CI komponen (`components/gms/pin.json` + `build.patch` +
+`playgames.patch`, `docs/COMPONENTS.md`):
+1. Pin source upstream microG: tag upstream `v0.3.19.252432`, commit
+   `998388eba3cc2e09deae4a5387c962e3fc6770e4`; CI memberi commit patch lalu
+   tag build `v0.3.20.252432` sehingga versi terbaca `0.3.20.252432` /
+   `252432040`, lisensi Apache-2.0 + `LICENSES/*`. Tidak memakai APK mirror
    108 MB; build dari source (disetujui operator) agar ukuran bisa dipangkas.
-2. CI menerapkan patch build: hanya `arm64-v8a`, buang modul ML Kit
-   barcode/document scanner (OpenCV, CameraX) + aktivitasnya, buang runtime
-   peta mapbox/vtm, `modules.nearby=false`; commit patch lalu pindahkan tag
-   agar nama/versi microG tetap bersih.
+2. CI menerapkan `build.patch` (hanya `arm64-v8a`, buang modul ML Kit
+   barcode/document scanner + aktivitasnya, buang runtime peta mapbox/vtm,
+   `modules.nearby=false`) dan `playgames.patch` (backport Kibox atas PR
+   upstream #4063, #4064, #4065, #3898, #4008: dialog buat profil Play Games,
+   reset profil cache, cloud save/snapshot + resolusi konflik, leaderboard,
+   pemulihan akun); commit patch lalu pasang tag build di HEAD.
 3. Build `:play-services-core:assembleMapboxDefaultRelease` (JDK 17, SDK 35,
    build-tools 35.0.0), buang `lib/` non-arm64 + signature lama, zipalign,
    re-sign dengan keystore BOKU, kemas `.kzip` deterministik + lisensi;
@@ -181,6 +184,13 @@ Sisi host:
 - Layar **Komponen**: status, unduh/perbarui, lalu **Pasang ke ruang** per
   space via `BlackBoxCore.installPackageAsUser(File apk, spaceId)`; hapus via
   `uninstallPackageAsUser("com.google.android.gms", spaceId)`.
+- Untuk komponen yang expose Google sign-in (`ComponentAccounts`: hanya `gms`
+  dengan APK `com.google.android.gms`), tiap space terpasang punya tombol
+  **Login Google** (`org.microg.gms.auth.login.LoginActivity`) dan **Akun**
+  (`org.microg.gms.ui.MainSettingsActivity` + URI `x-gms-settings://accounts`)
+  yang di-resolve lalu dijalankan lewat `BlackBoxEngine.startComponentActivity`
+  di space tersebut; semua guest lain dihentikan dulu karena pool slot proses
+  container dipakai bersama.
 - Saat game dibuka di space yang punya microG terpasang/aktif, host pastikan
   paket microG masih terpasang sebelum launch.
 - Engine: tiga proxy GMS boku (`AuthenticationProxy`,
@@ -189,11 +199,12 @@ Sisi host:
   Pembersih GMS lama dari swlBox tidak dipakai (kibox paket baru).
 - Login Google dilakukan di dalam ruang lewat microG; Play Games login dari
   game diteruskan ke microG.
-- **Catatan risiko microG:** dukungan Play Games microG masih baru. Issue
-  diketahui (microg/GmsCore#3493): game yang belum pernah punya data Play
-  Games di akun asli bisa gagal/loop saat login; solusi sementara: inisialisasi
-  data game sekali di perangkat dengan Play Games asli, lalu login microG.
-  Wajib diuji nyata di perangkat dan didokumentasikan di README.
+- **Catatan risiko microG:** `playgames.patch` menutup #3493 (game tanpa data
+  Play Games kini memunculkan dialog buat profil) dan #4064 (profil cache
+  di-reset), termasuk perbaikan snapshot/leaderboard. Bila microG masih kurang
+  untuk game tertentu, fallback-nya inisialisasi data game sekali dengan Play
+  Games asli; #3492 (Support ID) tetap belum tersinkron. Wajib diuji nyata di
+  perangkat dan didokumentasikan di README.
 
 ### 3.6 Index, unduhan, cache, dan perilaku reinstall
 
@@ -209,7 +220,7 @@ Index `mods.json` di kanal publik (di-generate CI):
   ],
   "components": [
     {"id": "gms", "name": "microG (Play Games)", "description": "...",
-     "versionCode": 252432038, "versionName": "0.3.19.252432",
+     "versionCode": 252432040, "versionName": "0.3.20.252432",
      "url": "<https-url>", "size": 12345678, "sha256": "<hex>",
      "minKiboxVersion": 1000, "notes": ["..."]}
   ]
@@ -347,12 +358,12 @@ kibox/
 
 ### Fase 3 — Komponen microG & Play Games
 
-- [x] 3.1 Pin versi microG yang mendukung Play Games (achievements/leaderboard/snapshot) + catatan lisensi: `components/gms/pin.json` (`v0.3.19.252432`, commit `998388eba3cc2e09deae4a5387c962e3fc6770e4`, `0.3.19.252432`/`252432038`, Apache-2.0 + `LICENSES/{Apache-2.0,CC-BY-4.0,CC0-1.0}.txt`), `docs/COMPONENTS.md`, patch build `components/gms/build.patch` lolos `git apply --check`
-- [x] 3.2 Workflow komponen `component.yml`: build microG dari source pinned (disetujui operator, bukan unduh APK 108 MB) + patch (arm64-only, buang scanner ML Kit & runtime peta, `modules.nearby=false`), buang lib non-arm64 + signature lama, zipalign + re-sign BOKU, kemas `.kzip` deterministik + lisensi, batas 30 MB, publish mirror; CI `52905269437` hijau, `.kzip` `gms-252432038.kzip` 21.986.706 byte sha256 `69c331d2bce7e54ccc94ed82b36389f6373a71d6729d32f79c4734c1d08ef986` (APK di dalam 25.623.669 byte, hanya 2 lib arm64: cronet + conscrypt, signature `KIBOX.SF/RSA` + blok v2), entri `components` di `mods.json` + paket di mirror; CI `52905269650` (Publish mods) hijau setelahnya dan tidak menimpa komponen
+- [x] 3.1 Pin versi microG yang mendukung Play Games (achievements/leaderboard/snapshot) + catatan lisensi: `components/gms/pin.json` (upstream tag `v0.3.19.252432`, commit `998388eba3cc2e09deae4a5387c962e3fc6770e4`, build tag `v0.3.20.252432`, versi `0.3.20.252432`/`252432040`, Apache-2.0 + `LICENSES/{Apache-2.0,CC-BY-4.0,CC0-1.0}.txt`), patch build `components/gms/build.patch` + patch Play Games `components/gms/playgames.patch` (16 file, backport #4063/#4064/#4065/#3898/#4008) lolos `git apply` berurutan di atas `998388eb`, `docs/COMPONENTS.md`
+- [x] 3.2 Workflow komponen `component.yml`: clone `upstreamTag`, verifikasi commit pin, terapkan `build.patch` (arm64-only, buang scanner ML Kit & runtime peta, `modules.nearby=false`) + `playgames.patch`, commit patch + tag build `v0.3.20.252432`, cek log `Starting build for GMS version 0.3.20.252432 (252432040)`, buang lib non-arm64 + signature lama, zipalign + re-sign BOKU, kemas `.kzip` deterministik + lisensi, batas 30 MB, publish mirror; CI `52914405527` hijau, `.kzip` `gms-252432040.kzip` 22.003.818 byte sha256 `f7317007ee7796d39bf31e5c9675804b3beec2b32a3048dfecab2d8c3291a65e` (APK di dalam 25.644.149 byte sha256 `6f546278a12aaed8877d70924e84ab2bfc6889defc410016d8df58de7a647bd0`, hanya 2 lib arm64: cronet + conscrypt, signature `KIBOX.SF/RSA`), entri `components` di `mods.json` + paket di mirror (CI sebelumnya `52905269437`/`52905269650` menghasilkan `gms-252432038.kzip`)
 - [x] 3.3 Audit proxy GMS hasil merge Bcore: `AuthenticationProxy`, `GoogleAccountManagerProxy`, `GmsProxy` terbukti inert/mock dan dihapus di commit `8c62f5e` (beserta registrasi `HookManager`); jalur akun nyata `IAccountManagerProxy` → `BAccountManager`; terkompilasi & build green di CI `52905269453`
-- [x] 3.4 Host: `ComponentIndex`/`ComponentManifestParser`, `ComponentStore`, `ComponentPackageManager` (unduh HTTPS + progress, ukuran/sha256, cache `packages/` + mirror, ekstraksi aman, restore offline, hapus versi lama), `BoxEngine`/`BlackBoxEngine` (`installComponentApk(File, packageName, spaceId)`, `componentVersionName`, `uninstallComponent`), wiring `RealKiboxBackend` (kartu komponen + status per space, unduh/update/pasang/copot, auto-ensure sebelum launch dengan marker per space, sinkron update + hapus marker saat space dihapus, string pesan), unit test `ComponentIndexTest` + `ComponentPackageManagerTest` lulus di CI `52905269453`
-- [ ] 3.5 Tes manual: pasang microG ke space, login akun Google, Play Games login di Boku & SWL, verifikasi save/achievement tersinkron; catat perilaku + caveat #3493 (menunggu perangkat operator)
-- [x] 3.6 Verifikasi APK tetap kecil (microG tidak ada di APK) & komponen tidak diunduh ulang saat reinstall (otomatis): APK `ci-latest` 1.413.891 byte sha256 `b299fab235a15527e4d21a59e972d200f80c1fa9c0c14841cdd49b9cced9857e`, hanya `lib/arm64-v8a/libkibox.so`, tanpa microG/mod; `restoreCached`/`findCached` diuji tanpa jaringan dan lolos unit test. Reinstall nyata di perangkat tetap dicek di 3.5/2.9
+- [x] 3.4 Host: `ComponentIndex`/`ComponentManifestParser`, `ComponentStore`, `ComponentPackageManager` (unduh HTTPS + progress, ukuran/sha256, cache `packages/` + mirror, ekstraksi aman, restore offline, hapus versi lama), `BoxEngine`/`BlackBoxEngine` (`installComponentApk(File, packageName, spaceId)`, `componentVersionName`, `uninstallComponent`, `startComponentActivity`), wiring `RealKiboxBackend` (kartu komponen + status per space, unduh/update/pasang/copot, auto-ensure sebelum launch dengan marker per space, sinkron update + hapus marker saat space dihapus, tombol **Login Google**/**Akun** per space via `ComponentAccounts` untuk `com.google.android.gms`), string pesan; unit test `ComponentIndexTest`, `ComponentPackageManagerTest`, `ComponentAccountsTest` lulus di CI `52914405607`
+- [ ] 3.5 Tes manual (menunggu perangkat operator): pasang/perbarui microG `gms-252432040.kzip` ke space, tekan **Login Google**/**Akun**, login akun Google, lalu login Play Games di Boku & SWL dan verifikasi cloud save/snapshot, achievement, leaderboard; catat perilaku + caveat #3492/#3493
+- [x] 3.6 Verifikasi APK tetap kecil (microG tidak ada di APK) & komponen tidak diunduh ulang saat reinstall (otomatis): APK `ci-latest` build `5afc96f` 1.421.171 byte sha256 `1aea2316de7cced7955104c5b053388f3db620994b2af13c16df8e1daacc2523`, hanya `lib/arm64-v8a/libkibox.so`, tanpa microG/mod; `restoreCached`/`findCached` diuji tanpa jaringan dan lolos unit test. Reinstall nyata di perangkat tetap dicek di 3.5/2.9
 - [x] 3.7 Update Progress Log
 
 ### Fase 4 — Beach Buggy Racing 2 & game berikutnya (ditunda)
@@ -438,3 +449,4 @@ dari `Download/`, lalu salin hanya file yang diintegrasikan ke repo.
 | 2026-12-31 | Ikon/UI | Hasil brief ikon Claude ditemukan di `Download/kibox-icon-deliverable.zip` (71.724 byte, sha256 `623859c78aff17eb84e6422888106e3b6c4eb7a480522dc3fc4d6f0bc0ecec14`), divalidasi dan diintegrasikan langsung dari `Download/` (tidak disalin ke workspace; salinan lama di `.kibox/briefs/` dihapus). Validasi: 18 PNG (app_icon/background/foreground × 6 density) sesuai dimensi, legacy/background opaque, foreground RGBA transparan, radius aman foreground maks 32,5 dp (batas 33 dp), XML adaptive sama dengan yang lama, tidak ada perubahan kode/manifest. Commit `98c1b37`; CI `52898070749` hijau; APK `ci-latest` 1.392.723 byte, sha256 `39c6aaed771c954a04aa59cf8466620a617ce19bc33721861fb6c1baaa1605e8`, tetap membawa 1.020 tipe `kotlin.*` tanpa mod/microG dan hanya `lib/arm64-v8a/libkibox.so`; ukuran turun karena aset ikon lama (~590 KB) diganti ikon baru yang jauh lebih kecil (18 ikon terverifikasi pixel-identik di APK). Brief UI/UX Maxxing untuk Claude dibuat di `.kibox/briefs/kibox-uiux-brief.zip` (30 file, sha256 `bca7da4f53ea45822e770e2571b744094cec2538d29a96f2a5220489bda65508`): berisi audit UI saat ini + resource, wajib komunikasi Bahasa Indonesia, diskusi terbuka sebelum membuat plan, dan konfirmasi plan sebelum implementasi. Tampilan ikon di perangkat tetap dicek di 2.9. |
 | 2026-12-31 | Aturan | Catatan operator: deliverable dari Claude tidak disalin ke workspace, cukup tetap di folder `Download/`. Aturan ditambahkan ke `AGENTS.md` dan `PLAN.md`; salinan `kibox-icon-deliverable.zip` dan `kibox-ui-deliverable.zip` di `.kibox/briefs/` dihapus, file asli tetap di `Download/`. |
 | 2026-12-31 | Komponen | Fase 3.1–3.4, 3.6 (otomatis), 3.7 selesai; 3.5 menunggu perangkat operator. Commit `8c62f5e` (hapus 3 proxy GMS inert `GmsProxy`/`GoogleAccountManagerProxy`/`AuthenticationProxy` + registrasinya di `HookManager`), `a1b0e41` (pin microG + `components/gms/build.patch` + `tools/package_component.py`/`test_package_component.py` + `update_mods_index.py` dukung `--component-dist` + `docs/COMPONENTS.md` + workflow `component.yml`, concurrency mirror dibagi dengan `publish.yml`), `a7aaa1d` (host `ComponentIndex`/`ComponentStore`/`ComponentPackageManager`, operasi komponen `BoxEngine`/`BlackBoxEngine`, wiring `RealKiboxBackend` + auto-ensure per space, string, unit test). CI `52905269453` (Build Kibox) hijau: Test + Build; APK `ci-latest` 1.413.891 byte sha256 `b299fab235a15527e4d21a59e972d200f80c1fa9c0c14841cdd49b9cced9857e`, hanya `lib/arm64-v8a/libkibox.so`, tanpa mod/microG. CI `52905269437` (Publish component microG) hijau: build source tag `v0.3.19.252432` (commit pin cocok, versi terhitung `0.3.19.252432`/`252432038`) dengan patch arm64-only + buang scanner ML Kit/runtime peta, re-sign BOKU, hasil `.kzip` 21.986.706 byte (<30 MB) sha256 `69c331d2bce7e54ccc94ed82b36389f6373a71d6729d32f79c4734c1d08ef986`; APK dalam komponen 25.623.669 byte sha256 `2dc874d53c9cbbccbfcaee224675cff41f1947bc7eacb8761631de4232916a49`, hanya `lib/arm64-v8a/libcronet.102.0.5005.125.so` + `libconscrypt_gmscore_jni.so`, berisi `LICENSE`, `LICENSES/*.txt`, `NOTICE`; mirror publik `mods.json` kini punya entri `gms` + `packages/gms-252432038.kzip`. CI `52905269650` (Publish mods) hijau sesudahnya dan mempertahankan entri komponen. Brief UI/UX Maxxing masih menunggu hasil Claude. |
+| 2026-12-31 | Komponen/Play Games | Menindaklanjuti tes manual operator (tidak ada tempat login Google; Play Games belum berfungsi). Commit `5afc96f`: (1) host menambah `ComponentAccounts` (`gms`/`com.google.android.gms`, `LoginActivity`, `MainSettingsActivity` + `x-gms-settings://accounts`), `BoxEngine.startComponentActivity` diimplementasikan `BlackBoxEngine` via `resolveActivity` + `BlackBoxCore.startActivity(intent, spaceId)`, `RealKiboxBackend.loginComponent/openComponentAccounts` (stop guest lain dulu, cek space/komponen terpasang), tombol **Login Google**/**Akun** + hint di layar Komponen, string, unit test `ComponentAccountsTest`; (2) `components/gms/playgames.patch` (16 file, +669/-82) backport PR microG #4063/#4064/#4065/#3898/#4008 (dialog buat profil Play Games, reset profil cache saat 404/401, lupa akun terhapus, cloud save/snapshot + resolusi konflik, leaderboard + submit skor, timeout request 10 s) + `pin.json` upstreamTag `v0.3.19.252432` / build tag `v0.3.20.252432` / versi `0.3.20.252432` (`252432040`); workflow komponen clone `upstreamTag`, verifikasi commit `998388eb`, apply `build.patch` + `playgames.patch`, commit identitas CI, tag build, cek log versi; packaging/NOTICE/docs/test disesuaikan. Verifikasi lokal: `test_package_component.py` + `test_package_mods.py` lulus, `git diff --check` bersih, apply gabungan kedua patch bersih di atas `998388eb`. CI `52914405527` (Publish component microG) hijau: log `Starting build for GMS version 0.3.20.252432 (252432040)`, `.kzip` `gms-252432040.kzip` 22.003.818 byte sha256 `f7317007ee7796d39bf31e5c9675804b3beec2b32a3048dfecab2d8c3291a65e` (<30 MB), APK di dalam 25.644.149 byte sha256 `6f546278a12aaed8877d70924e84ab2bfc6889defc410016d8df58de7a647bd0` (hanya lib arm64 cronet+conscrypt, signature `KIBOX.SF/RSA`), `NOTICE` mencantumkan upstream/build tag, mirror `mods.json` entri `gms` versi `252432040` + `packages/gms-252432040.kzip`; upload artifact kena kuota storage (continue-on-error, tidak memblokir). CI `52914405607` (Build Kibox) hijau: Test + Build; APK `ci-latest` 1.421.171 byte sha256 `1aea2316de7cced7955104c5b053388f3db620994b2af13c16df8e1daacc2523` tanpa mod/microG, hanya `lib/arm64-v8a/libkibox.so`, disalin ke `.kibox/artifacts/Kibox-1.0.apk`. 3.5 menunggu tes ulang operator: pasang/perbarui microG, tekan Login Google/Akun, login Play Games di Boku & SWL. |
