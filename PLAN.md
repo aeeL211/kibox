@@ -6,7 +6,7 @@
 > selesai. Jangan menandai selesai tanpa bukti (CI hijau / hasil tes / log).
 > Salinan kerja file ini di repo: `PLAN.md` (root).
 
-Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, APK `Kibox-1.0.apk` di release `ci-latest`). **Fase 2.1–2.3 selesai** (CI hijau `52890858576`); 2.4+ sedang dikerjakan.
+Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, APK `Kibox-1.0.apk` di release `ci-latest`). **Fase 2.1–2.6 selesai** (CI hijau `52890858576`, `52891822628`, `52891822858`); 2.7–2.8 dalam verifikasi CI, 2.9 menunggu verifikasi perangkat operator.
 
 ---
 
@@ -317,9 +317,9 @@ kibox/
 - [x] 2.1 Tulis `docs/MOD_PACKAGE.md` + skema index
 - [x] 2.2 `mods/api`: kontrak `ModEntry`/`ModContext` + parser/validator `mod.json`
 - [x] 2.3 `ModHost`: dispatch lifecycle per game, state aktif per space, loader `DexClassLoader` + `System.load`, fail-safe, log
-- [ ] 2.4 Port mod boku ke `mods/boku`: buang Bcore dari `.so`, entry class baru, assets, build `classes.dex` (d8) + task paket `.kmod`
-- [ ] 2.5 Port mod swl ke `mods/swl`: `.so` mandiri, schema setting di `mod.json`, file setting per space diteruskan ke native
-- [ ] 2.6 Workflow `publish.yml`: build `.kmod`, sha256, update `mods.json`, publikasi ke kanal publik (§2.1)
+- [x] 2.4 Port mod boku ke `mods/boku`: buang Bcore dari `.so`, entry class baru, assets, build `classes.dex` (d8) + task paket `.kmod`
+- [x] 2.5 Port mod swl ke `mods/swl`: `.so` mandiri, schema setting di `mod.json`, file setting per space diteruskan ke native
+- [x] 2.6 Workflow `publish.yml`: build `.kmod`, sha256, update `mods.json`, publikasi ke kanal publik (§2.1)
 - [ ] 2.7 Host: `PackageStore` + download manager + cache (scan cache saat start tanpa jaringan, verifikasi sha256)
 - [ ] 2.8 UI panel mod (Unduh/Perbarui/Hapus, toggle per space) + renderer setting generik
 - [ ] 2.9 Tes manual: tanpa mod = VM vanilla; unduh mod; menu boku jalan; setting swl jalan; update mod versi uji tanpa reinstall kibox; reinstall APK kibox → tidak unduh ulang; mode pesawat dengan cache tetap jalan; paket korup ditolak
@@ -408,3 +408,4 @@ tabel ini).
 | 2026-12-31 | Build | Fase 0 selesai: workspace `.kibox/{kibox,artifacts,briefs}` terisi, repo `aeeL211/kibox` (private) + `aeeL211/kibox-mods` (public) dibuat, commit awal `917be0a` di-push, 4 secrets `BOKU_*` terpasang di repo `kibox`, brief UI disalin ke `.kibox/briefs/` |
 | 2026-12-31 | Build | Fase 1.1–1.9 selesai di commit `b0d2650`: Bcore merge (proxy akun/GMS, `KIBOX_RELEASE`, `libkibox.so` via CMake, `NativeCore` load `kibox`), app `aeeL.kibox` 1.0/1000, `RealKiboxBackend` + `BlackBoxEngine` multi-game, `GameCatalog`, UI hasil brief Claude terintegrasi, playtime per `(game, space)`, unit test (`GameCatalogTest`, `SpaceSelectionTest`, `PlayTimeTrackerTest`). CI `52888743649` hijau (Test + Build + Publish release); release `ci-latest` berisi `Kibox-1.0.apk` 1.366.682 byte, `minSdk 24`, `targetSdk 28`, hanya `lib/arm64-v8a/libkibox.so`, tanpa mod/microG. Upload artifact memberi peringatan kuota storage (continue-on-error, tidak memblokir rilis). Aturan AGENTS ditambah (muat skill relevan tiap tugas, larangan komentar pemisah `---`/`===`, kerja produktif saat menunggu CI) dan `docs/MOD_PACKAGE.md` dibuat. 1.10 menunggu verifikasi perangkat operator (tidak ada adb di lingkungan agent). |
 | 2026-12-31 | Mods | Fase 2.1–2.3 selesai: `docs/MOD_PACKAGE.md`, modul `:mods:api` (`ModEntry`/`ModContext`/`ModManifest`/`ModSettingSpec`/`ModManifestParser` + test, pakai `org.json`), `ModStore` + `ModFiles` + `ModHost` fail-safe (state/settings per space, verifikasi sha256, `DexClassLoader`/`System.load`), dipanggil dari `GameHooks.afterApplicationOnCreate`. Commit `0e0e2e3`, `cd979bd`, `8f6a2b3`; CI `52890319478` dan `52890858576` hijau (test `:mods:api` + `:app` lulus). |
+| 2026-12-31 | Mods | Fase 2.4–2.6 selesai: `mods/boku` jadi dex+`libbokumod.so` (entry `aeeL.mods.Bootstrap` implements `ModEntry`, font di aset, tanpa Bcore), `mods/swl` jadi native-only `libswlmod.so` dengan `JNI_OnLoad` yang membaca property `kibox.mod.settings` + schema 8 setting, `tools/package_mods.py` (d8 `--min-api 24`, sha256, zip deterministik, self-check), `tools/update_mods_index.py`, workflow `publish.yml` + deploy key mirror `MODS_DEPLOY_KEY`. CI `52891822858` (Publish mods) dan `52891822628` (Build Kibox) hijau; mirror publik `aeeL211/kibox-mods` sudah berisi `mods.json` + `boku-1500.kmod` (327.885 B) + `swl-1100.kmod` (47.600 B). |
