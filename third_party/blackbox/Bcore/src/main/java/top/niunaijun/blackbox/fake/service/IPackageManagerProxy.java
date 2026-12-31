@@ -135,7 +135,24 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             
             
             if ("com.android.vending".equals(packageName)) {
-                return createFakeGooglePlayServicesPackageInfo();
+                PackageInfo hostInfo = null;
+                int signFlags = Build.VERSION.SDK_INT >= 28
+                        ? PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES
+                        : PackageManager.GET_SIGNATURES;
+                try {
+                    Object[] hostArgs = args.clone();
+                    hostArgs[1] = signFlags;
+                    hostInfo = (PackageInfo) method.invoke(who, hostArgs);
+                } catch (Throwable ignored) {
+                    try {
+                        Object[] hostArgs = args.clone();
+                        hostArgs[0] = "com.google.android.gms";
+                        hostArgs[1] = signFlags;
+                        hostInfo = (PackageInfo) method.invoke(who, hostArgs);
+                    } catch (Throwable ignoredFallback) {
+                    }
+                }
+                return createFakeGooglePlayServicesPackageInfo(hostInfo);
             }
             
             PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, flags, BlackBoxCore.getUserId());
@@ -160,7 +177,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             return null;
         }
         
-        private PackageInfo createFakeGooglePlayServicesPackageInfo() {
+        private PackageInfo createFakeGooglePlayServicesPackageInfo(PackageInfo hostInfo) {
             PackageInfo packageInfo = new PackageInfo();
             packageInfo.packageName = "com.android.vending";
             packageInfo.versionName = "33.8.16-21";
@@ -173,25 +190,13 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             appInfo.uid = 10001; 
             packageInfo.applicationInfo = appInfo;
 
-            try {
-                PackageManager hostPm = BlackBoxCore.getContext().getPackageManager();
-                int flags = Build.VERSION.SDK_INT >= 28
-                        ? PackageManager.GET_SIGNING_CERTIFICATES
-                        : PackageManager.GET_SIGNATURES;
-                PackageInfo hostInfo;
-                try {
-                    hostInfo = hostPm.getPackageInfo("com.android.vending", flags);
-                } catch (PackageManager.NameNotFoundException e) {
-                    hostInfo = hostPm.getPackageInfo("com.google.android.gms", flags);
+            if (hostInfo != null) {
+                packageInfo.signatures = hostInfo.signatures;
+                if (Build.VERSION.SDK_INT >= 28) {
+                    packageInfo.signingInfo = hostInfo.signingInfo;
                 }
-                if (hostInfo != null) {
-                    packageInfo.signatures = hostInfo.signatures;
-                    if (Build.VERSION.SDK_INT >= 28) {
-                        packageInfo.signingInfo = hostInfo.signingInfo;
-                    }
-                }
-            } catch (Exception e) {
-                Slog.w(TAG, "GetPackageInfo: Unable to copy Play Store signature: " + e);
+            } else {
+                Slog.w(TAG, "GetPackageInfo: No host Play Store/GMS signature available");
             }
 
             Slog.d(TAG, "GetPackageInfo: Providing fake Google Play Services info");
