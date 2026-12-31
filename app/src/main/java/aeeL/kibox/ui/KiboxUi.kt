@@ -2,21 +2,24 @@ package aeeL.kibox.ui
 
 import aeeL.kibox.R
 import android.content.Context
+import android.graphics.Outline
 import android.graphics.drawable.Drawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.format.Formatter
 import android.text.style.ForegroundColorSpan
-import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 
 /* Shared view building blocks. Views are created once and updated in place. */
 
@@ -28,18 +31,47 @@ class ScreenHost(
     val state: () -> KiboxUiState,
     val openStore: (String) -> Unit
 ) {
+    var landscape = false
+    var insetTop = 0
+
+    /** What the full-screen loader says while the last action runs. */
+    var busyLabel: String? = null
+
+    private val icons = HashMap<String, Drawable>()
+
     /** Re-checks at tap time, so a late confirmation cannot overlap other work. */
-    fun ifIdle(action: KiboxActions.() -> Unit) {
-        if (!state().busy) actions.action()
+    fun ifIdle(label: String? = null, action: KiboxActions.() -> Unit) {
+        if (state().busy) return
+        busyLabel = label
+        actions.action()
+    }
+
+    /** A new instance per call: views of different sizes must not share bounds. */
+    fun icon(game: GameCard): Drawable {
+        if (game.deviceInstalled) {
+            try {
+                val cached = icons[game.packageName]
+                    ?: context.packageManager.getApplicationIcon(game.packageName)
+                        .also { icons[game.packageName] = it }
+                return cached.constantState?.newDrawable(context.resources) ?: cached
+            } catch (t: Throwable) {
+                // Fall through to the initials tile.
+            }
+        }
+        return InitialsDrawable(context, initials(game.displayName))
     }
 }
 
-class PrimaryAction(val label: String, val enabled: Boolean, val run: () -> Unit)
+class PrimaryAction(
+    val label: String,
+    val enabled: Boolean,
+    val solid: Boolean = false,
+    val run: () -> Unit
+)
 
 /** The parts of the shell that the current screen decides. */
 class Chrome(
     val title: String,
-    val tag: String,
     val idle: String,
     val idleTone: Tone = Tone.OK,
     val action: PrimaryAction? = null,
@@ -48,6 +80,10 @@ class Chrome(
 
 interface Screen {
     val view: View
+
+    /** Shown beside the screen in landscape instead of inside it. */
+    val hero: View? get() = null
+
     fun bind(state: KiboxUiState): Chrome
 }
 
@@ -59,6 +95,8 @@ interface Holder {
 class KeyedColumn(context: Context) : LinearLayout(context) {
 
     private val holders = HashMap<Any, Holder>()
+
+    var itemParams: () -> LayoutParams = { context.spaced() }
 
     init {
         orientation = VERTICAL
@@ -73,7 +111,7 @@ class KeyedColumn(context: Context) : LinearLayout(context) {
             val holder = holders.getOrPut(key(item)) { create(item) } as H
             if (getChildAt(index) !== holder.view) {
                 (holder.view.parent as? ViewGroup)?.removeView(holder.view)
-                addView(holder.view, index, context.spaced())
+                addView(holder.view, index, itemParams())
             }
             bind(holder, item)
         }
@@ -118,7 +156,8 @@ fun Context.section(command: Int): TextView {
         ForegroundColorSpan(color(R.color.accent)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
     )
     return label(value, tint = R.color.text_dim).apply {
-        setPadding(0, context.dp(20), 0, context.dp(4))
+        setPadding(0, context.dp(12), 0, context.dp(4))
+        ViewCompat.setAccessibilityHeading(this, true)
     }
 }
 
@@ -165,55 +204,40 @@ fun Context.lines(vararg parts: Pair<String, Int?>): CharSequence {
     return out
 }
 
-/** Full-width tappable row: a title and dimmed detail lines, with an optional leading icon. */
-class ListRow(context: Context, withIcon: Boolean = false) : Holder {
-    private val title = context.label(medium = true)
-    private val detail = context.caption()
-    private val icon = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.FIT_CENTER
-        setBackgroundResource(R.drawable.bg_row)
-        val inset = context.dp(3)
-        setPadding(inset, inset, inset, inset)
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-    private val text = context.column(title, detail)
-    override val view = (if (withIcon) {
-        LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(icon, LinearLayout.LayoutParams(context.dp(44), context.dp(44)).apply {
-                marginEnd = context.dp(12)
-            })
-            addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
-    } else {
-        text
-    }).apply {
-        setBackgroundResource(R.drawable.bg_row)
-        val p = context.dp(12)
-        setPadding(p, context.dp(4), p, p)
-        minimumHeight = context.dp(64)
-        isFocusable = true
-    }
-
-    fun bindIcon(drawable: Drawable?) {
-        icon.setImageDrawable(drawable)
-    }
-
-    fun bind(
-        head: CharSequence, body: CharSequence,
-        selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit
-    ) {
-        title.text = head
-        detail.text = body
-        view.isSelected = selected
-        view.onTap(onClick)
-        view.enable(enabled)
-    }
+/** A hairline box with its name sitting on the top border. */
+fun Context.panel(title: TextView, body: View) = FrameLayout(this).apply {
+    body.setBackgroundResource(R.drawable.bg_outline)
+    body.setPadding(dp(10), dp(14), dp(10), dp(10))
+    addView(body, FrameLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+    title.setBackgroundColor(color(R.color.background))
+    title.setPadding(dp(6), 0, dp(6), 0)
+    ViewCompat.setAccessibilityHeading(title, true)
+    addView(title, FrameLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
 }
 
-val PackageState.working: Boolean
-    get() = this is PackageState.Downloading || this is PackageState.Installing
+/** An app icon with rounded corners, silent for screen readers. */
+fun Context.iconView() = ImageView(this).apply {
+    scaleType = ImageView.ScaleType.FIT_CENTER
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, view.width * 0.22f)
+        }
+    }
+    clipToOutline = true
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
+/** A 48dp button that shows one symbol. */
+fun Context.square(symbol: String, description: String, onClick: () -> Unit) =
+    button(symbol, onClick = onClick).apply {
+        text = symbol
+        contentDescription = description
+        minWidth = dp(48)
+        minimumWidth = dp(48)
+        minHeight = dp(48)
+        minimumHeight = dp(48)
+        setPadding(dp(8), 0, dp(8), 0)
+    }
 
 private fun PackageState.Downloading.percent(): Int? {
     val total = totalBytes ?: return null

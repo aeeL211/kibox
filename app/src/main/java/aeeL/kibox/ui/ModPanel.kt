@@ -2,9 +2,9 @@ package aeeL.kibox.ui
 
 import aeeL.kibox.R
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Switch
 
@@ -24,15 +24,20 @@ class ModPanel(private val host: ScreenHost) : Holder {
     private val enabled = SwitchRow(context)
     private val offHint =
         context.label(context.getString(R.string.mod_off_hint), tint = R.color.warn)
-    private val settingsHeader = context.section(R.string.section_settings)
+    private val title = context.label(tint = R.color.accent, medium = true)
     private val settings = KeyedColumn(context)
-    private val remove = context.button(context.getString(R.string.mod_remove), danger = true) {
+    private val remove = context.button(context.getString(R.string.mod_remove_all), danger = true) {
         confirmRemove()
     }
 
     override val view = context.column(
-        optional, version, progress.view, download, update,
-        enabled.view, offHint, settingsHeader, settings, remove
+        context.panel(
+            title, context.column(
+                optional, version, progress.view, download, update,
+                enabled.view, offHint, settings
+            )
+        ),
+        remove
     )
 
     fun bind(page: GamePage, space: SpaceCard?, busy: Boolean) {
@@ -41,6 +46,8 @@ class ModPanel(private val host: ScreenHost) : Holder {
         val installed = game.modInstalled
         val ready = !busy && !state.working
 
+        title.text = space?.let { context.getString(R.string.mod_title, it.name) }
+            ?: context.getString(R.string.mod_title_plain)
         optional.show(!installed)
         version.show(installed)
         version.text = context.lines(
@@ -68,15 +75,22 @@ class ModPanel(private val host: ScreenHost) : Holder {
         offHint.show(installed && space != null && !page.modEnabled)
 
         val items = if (installed && space != null) page.modSettings else emptyList()
-        settingsHeader.show(items.isNotEmpty())
         settings.submit(
             items,
             { it.key + ":" + it.value.javaClass.simpleName },
-            { if (it.value is SettingValue.Toggle) SwitchRow(context) else NumberRow(context) }
+            { if (it.value is SettingValue.Toggle) SwitchRow(context) else NumberRow(context, host.dialogs) }
         ) { row: Holder, setting ->
             when (val value = setting.value) {
                 is SettingValue.Toggle -> (row as SwitchRow).bind(
-                    setting.label, setting.description, value.on, ready
+                    setting.label,
+                    listOfNotNull(
+                        setting.description,
+                        if (value.on == value.default) null else context.getString(
+                            R.string.default_was,
+                            context.getString(if (value.default) R.string.value_on else R.string.value_off)
+                        )
+                    ).joinToString("\n"),
+                    value.on, ready
                 ) { on -> host.ifIdle { setModSetting(setting.key, value.copy(on = on)) } }
                 is SettingValue.Number -> (row as NumberRow).bind(setting, value, ready) { next ->
                     host.ifIdle { setModSetting(setting.key, value.copy(value = next)) }
@@ -91,33 +105,37 @@ class ModPanel(private val host: ScreenHost) : Holder {
         val game = host.state().game?.game ?: return
         host.dialogs.confirm(
             context.getString(R.string.mod_remove_title),
-            context.getString(R.string.mod_remove_message, game.displayName),
-            context.getString(R.string.mod_remove)
+            context.getString(R.string.mod_remove_message, game.displayName) + " " +
+                context.getString(R.string.mod_remove_scope),
+            context.getString(R.string.mod_remove),
+            danger = true
         ) {
             if (host.state().game?.game?.id == game.id) host.ifIdle { removeMod() }
         }
     }
 }
 
-private fun Context.settingBox(vararg children: View) = column(*children).apply {
-    setBackgroundResource(R.drawable.bg_row)
-    val p = context.dp(12)
-    setPadding(p, context.dp(4), p, p)
+private fun LinearLayout.asSettingRow() = apply {
+    gravity = Gravity.CENTER_VERTICAL
+    setBackgroundResource(R.drawable.bg_item)
+    val p = context.dp(4)
+    setPadding(p, p, p, p)
     minimumHeight = context.dp(56)
 }
 
 /** A whole-row switch, announced to screen readers as a Switch. */
 class SwitchRow(private val context: Context) : Holder {
     private val title = context.label(medium = true)
-    private val state = context.label(medium = true)
     private val description = context.caption()
+    private val toggle = TermSwitch(context)
     private var checked = false
 
-    private val head = LinearLayout(context).apply {
-        addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(8) })
-        addView(state)
-    }
-    override val view = context.settingBox(head, description).apply {
+    override val view = LinearLayout(context).asSettingRow().apply {
+        addView(
+            context.column(title, description),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(12) }
+        )
+        addView(toggle)
         isFocusable = true
         accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(
@@ -126,7 +144,7 @@ class SwitchRow(private val context: Context) : Holder {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.className = Switch::class.java.name
                 info.isCheckable = true
-                info.setChecked(checked)
+                info.isChecked = checked
             }
         }
     }
@@ -136,36 +154,40 @@ class SwitchRow(private val context: Context) : Holder {
     ) {
         checked = on
         title.text = label
-        state.text = context.getString(if (on) R.string.on else R.string.off)
-        state.setTextColor(context.color(if (on) R.color.ok else R.color.text_dim))
         description.show(!detail.isNullOrBlank())
         description.text = detail
+        toggle.set(on)
         view.onTap { onToggle(!on) }
         view.enable(enabled)
     }
 }
 
-/** Choice chips when options exist, otherwise a −/+ stepper. */
-class NumberRow(private val context: Context) : Holder {
+/** A floating picker when options exist, otherwise a −/+ stepper. */
+class NumberRow(private val context: Context, private val dialogs: Dialogs) : Holder {
     private val title = context.label(medium = true)
     private val description = context.caption()
     private val amount = context.label(tint = R.color.accent, medium = true).apply {
-        gravity = android.view.Gravity.CENTER
+        gravity = Gravity.CENTER
+        minWidth = context.dp(56)
     }
     private var onSet: (Int) -> Unit = {}
     private var minusTo = 0
     private var plusTo = 0
-    private val minus = context.button("−") { onSet(minusTo) }
-    private val plus = context.button("+") { onSet(plusTo) }
-    private val stepper = LinearLayout(context).apply {
-        gravity = android.view.Gravity.CENTER_VERTICAL
-        addView(minus, LinearLayout.LayoutParams(context.dp(72), -2))
-        addView(amount, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(plus, LinearLayout.LayoutParams(context.dp(72), -2))
+    private var openPicker: () -> Unit = {}
+    private val minus = context.square("−", "") { onSet(minusTo) }
+    private val plus = context.square("+", "") { onSet(plusTo) }
+    private val selector = context.button("") { openPicker() }
+
+    override val view = LinearLayout(context).asSettingRow().apply {
+        addView(
+            context.column(title, description),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(8) }
+        )
+        addView(minus)
+        addView(amount)
+        addView(plus)
+        addView(selector)
     }
-    private val choices = LinearLayout(context)
-    private var shownOptions: List<String> = emptyList()
-    override val view = context.settingBox(title, description, stepper, choices)
 
     fun bind(
         setting: ModSettingValue, number: SettingValue.Number, enabled: Boolean,
@@ -173,56 +195,59 @@ class NumberRow(private val context: Context) : Holder {
     ) {
         onSet = set
         title.text = setting.label
-        description.show(!setting.description.isNullOrBlank())
-        description.text = setting.description
         val step = number.step.coerceAtLeast(1)
-        val hasOptions = number.options.isNotEmpty()
-        stepper.show(!hasOptions)
-        choices.show(hasOptions)
-        if (hasOptions) {
-            bindChoices(setting.label, number, step, enabled)
+        val choosing = number.options.isNotEmpty()
+        fun named(value: Int): String =
+            if (choosing) number.options.getOrNull((value - number.min) / step) ?: value.toString()
+            else number.unit?.let { context.getString(R.string.number_unit, value, it) }
+                ?: value.toString()
+
+        val detail = listOfNotNull(
+            setting.description?.takeIf { it.isNotBlank() },
+            if (number.value == number.default) null
+            else context.getString(R.string.default_was, named(number.default))
+        ).joinToString("\n")
+        description.show(detail.isNotEmpty())
+        description.text = detail
+
+        minus.show(!choosing)
+        amount.show(!choosing)
+        plus.show(!choosing)
+        selector.show(choosing)
+        view.enable(true)
+        if (choosing) {
+            val current = named(number.value)
+            selector.text = context.getString(R.string.selector_format, current)
+            selector.contentDescription =
+                context.getString(R.string.choice_description, setting.label, current)
+            selector.enable(enabled)
+            openPicker = { showOptions(setting, number, step) }
             return
         }
-        amount.text = number.unit
-            ?.let { context.getString(R.string.number_unit, number.value, it) }
-            ?: number.value.toString()
-        // Steps stay on the grid that starts at min, even when max is off it.
-        minusTo = (number.min + Math.floorDiv(number.value - number.min - 1, step) * step)
-            .coerceIn(number.min, number.max)
-        plusTo = (number.min + (Math.floorDiv(number.value - number.min, step) + 1) * step)
-            .coerceIn(number.min, number.max)
+        amount.text = named(number.value)
+        minusTo = stepDown(number.value, number.min, number.max, step)
+        plusTo = stepUp(number.value, number.min, number.max, step)
         minus.contentDescription = context.getString(R.string.number_decrease, setting.label)
         plus.contentDescription = context.getString(R.string.number_increase, setting.label)
         minus.enable(enabled && number.value > number.min)
         plus.enable(enabled && number.value < number.max)
     }
 
-    private fun bindChoices(
-        label: String, number: SettingValue.Number, step: Int, enabled: Boolean
-    ) {
-        if (shownOptions != number.options) {
-            shownOptions = number.options
-            val stacked = number.options.size > 3
-            choices.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            choices.removeAllViews()
-            number.options.forEachIndexed { i, _ ->
-                val params = if (stacked) context.spaced(4)
-                else LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    if (i > 0) marginStart = context.dp(8)
-                }
-                choices.addView(context.button("") {}, params)
+    /** Per-option text comes from the optional string-array mod_option_desc_<key>. */
+    private fun showOptions(setting: ModSettingValue, number: SettingValue.Number, step: Int) {
+        val id = context.resources.getIdentifier(
+            resourceName("mod_option_desc_", setting.key), "array", context.packageName
+        )
+        val details = if (id != 0) context.resources.getStringArray(id) else emptyArray<String>()
+        dialogs.choose(
+            setting.label, setting.description,
+            number.options.mapIndexed { i, option ->
+                val value = number.min + i * step
+                Choice(
+                    option, details.getOrNull(i),
+                    enabled = value <= number.max, selected = value == number.value
+                ) { onSet(value) }
             }
-        }
-        number.options.forEachIndexed { i, option ->
-            val value = number.min + i * step
-            val on = value == number.value
-            val chip = choices.getChildAt(i) as Button
-            chip.setBackgroundResource(R.drawable.bg_row)
-            chip.text = if (on) "❯ $option" else option
-            chip.contentDescription = context.getString(R.string.choice_description, label, option)
-            chip.isSelected = on
-            chip.onTap { if (!on) onSet(value) }
-            chip.enable(enabled && value <= number.max)
-        }
+        )
     }
 }

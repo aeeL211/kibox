@@ -12,9 +12,11 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -30,7 +32,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 
 /**
- * The single Activity: header, status line and primary action around one
+ * The single Activity: header, status line, primary action and loader around one
  * [Screen] chosen by the state's mode. Holds no backend reference and does no I/O.
  */
 class LauncherActivity : ComponentActivity() {
@@ -39,17 +41,21 @@ class LauncherActivity : ComponentActivity() {
     private lateinit var dialogs: Dialogs
     private lateinit var host: ScreenHost
 
+    private lateinit var body: View
+    private lateinit var header: View
     private lateinit var icon: View
     private lateinit var backButton: View
     private lateinit var title: TextView
-    private lateinit var tag: TextView
-    private lateinit var checkButton: Button
+    private lateinit var checkButton: ImageButton
+    private lateinit var statusRow: View
     private lateinit var marker: TextView
     private lateinit var status: TextView
     private lateinit var dismiss: View
     private lateinit var content: FrameLayout
+    private var heroSlot: FrameLayout? = null
     private lateinit var scan: View
     private lateinit var primary: Button
+    private lateinit var loader: LoadingView
     private lateinit var spinner: GlyphSpinner
 
     private var cursor: BlinkingCursor? = null
@@ -57,6 +63,21 @@ class LauncherActivity : ComponentActivity() {
     private var screen: Screen? = null
     private var screenMode: Mode? = null
     private var landscape = false
+
+    private var safeLeft = 0
+    private var safeTop = 0
+    private var safeRight = 0
+    private var safeBottom = 0
+
+    private var wasBusy = false
+    private var loaderPending = false
+
+    // Delayed, so that quick actions such as a mod toggle never flash the loader.
+    private val showLoader = Runnable {
+        loaderPending = false
+        loader.show(loaderLabel())
+        body.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,49 +137,75 @@ class LauncherActivity : ComponentActivity() {
 
     private fun buildShell() {
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        host.landscape = landscape
         setContentView(R.layout.activity_launcher)
         screen = null
 
+        body = findViewById(R.id.body)
+        header = findViewById(R.id.header)
         icon = findViewById(R.id.icon)
         backButton = findViewById(R.id.back)
         title = findViewById(R.id.title)
-        tag = findViewById(R.id.tag)
         checkButton = findViewById(R.id.check_updates)
+        statusRow = findViewById(R.id.status_row)
         marker = findViewById(R.id.marker)
         status = findViewById(R.id.status)
         dismiss = findViewById(R.id.dismiss)
         content = findViewById(R.id.content)
+        heroSlot = if (landscape) findViewById<FrameLayout>(R.id.hero) else null
         scan = findViewById(R.id.scan)
         primary = findViewById(R.id.action)
         spinner = GlyphSpinner(marker)
 
-        for (v in listOf(marker, status, tag, findViewById<TextView>(R.id.dismiss))) {
+        for (v in listOf(marker, status, findViewById<TextView>(R.id.dismiss))) {
             v.typeface = Fonts.regular(this)
         }
-        for (v in listOf(findViewById(R.id.prompt), title, checkButton, primary,
-            findViewById<TextView>(R.id.back))) {
+        for (v in listOf(findViewById<TextView>(R.id.prompt), title, primary)) {
             v.typeface = Fonts.medium(this)
         }
 
         backButton.onTap { model.actions.back() }
-        checkButton.relabel(getString(R.string.check_updates))
-        checkButton.contentDescription = getString(R.string.check_updates_description)
         checkButton.onTap { model.actions.checkUpdates() }
         dismiss.onTap {
             model.dismissedNote = model.state.value.note
             render(model.state.value)
         }
 
-        val root = findViewById<View>(R.id.root)
-        val pad = resources.getDimensionPixelSize(R.dimen.space_4)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+        val root = findViewById<FrameLayout>(R.id.root)
+        loader = LoadingView(this)
+        root.addView(loader, FrameLayout.LayoutParams(-1, -1))
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            v.setPadding(safe.left + pad, safe.top + pad, safe.right + pad, safe.bottom + pad)
+            safeLeft = safe.left
+            safeTop = safe.top
+            safeRight = safe.right
+            safeBottom = safe.bottom
+            host.insetTop = safe.top
+            if (screen != null) render(model.state.value)
             insets
         }
         ViewCompat.requestApplyInsets(root)
+    }
+
+    /** Immersive pages let their content reach the top and side edges. */
+    private fun applyInsets(immersive: Boolean) {
+        val pad = resources.getDimensionPixelSize(R.dimen.space_4)
+        val side = if (immersive) 0 else pad
+        body.setPadding(
+            safeLeft + side, if (immersive) 0 else safeTop + pad,
+            safeRight + side, safeBottom + pad
+        )
+        val inner = if (immersive) pad else 0
+        for (v in listOf(statusRow, scan, primary)) {
+            val params = v.layoutParams as ViewGroup.MarginLayoutParams
+            if (params.marginStart != inner) {
+                params.marginStart = inner
+                params.marginEnd = inner
+                v.layoutParams = params
+            }
+        }
     }
 
     private fun render(state: KiboxUiState) {
@@ -169,28 +216,41 @@ class LauncherActivity : ComponentActivity() {
             screen = null
         }
         screenMode = mode
+        if (wasBusy && !state.busy) host.busyLabel = null
+        wasBusy = state.busy
+
         val active = screen ?: newScreen(mode).also { attach(it) }
+        // The game page draws its own header so that its art can reach the top edge.
+        val immersive = mode is Mode.Game && !landscape
+        applyInsets(immersive)
         val chrome = active.bind(state)
 
         val home = mode == Mode.Home
+        header.show(!immersive)
         icon.show(home)
         backButton.show(!home)
         checkButton.show(home)
         checkButton.enable(!state.busy && !state.updateCheckRunning)
         title.text = chrome.title
-        tag.show(chrome.tag.isNotEmpty())
-        tag.text = getString(R.string.tag_format, chrome.tag)
 
         val action = chrome.action
         primary.show(action != null)
         if (action != null) {
             primary.relabel(action.label)
+            primary.setBackgroundResource(
+                if (action.solid) R.drawable.bg_button_primary else R.drawable.bg_button
+            )
+            primary.setTextColor(color(if (action.solid) R.color.background else R.color.accent))
             primary.enable(action.enabled)
             primary.onTap(action.run)
         }
         scan.visibility =
             if (state.busy || state.updateCheckRunning) View.VISIBLE else View.INVISIBLE
-        renderStatus(state, chrome)
+
+        // A note explains why a page is still empty, so it must not be covered.
+        val blocking = blocksScreen(state) || (chrome.loading && state.note == null)
+        renderStatus(state, chrome, blocking)
+        renderLoader(blocking)
     }
 
     private fun newScreen(mode: Mode): Screen = when (mode) {
@@ -202,6 +262,8 @@ class LauncherActivity : ComponentActivity() {
     private fun attach(next: Screen) {
         screen = next
         content.removeAllViews()
+        heroSlot?.removeAllViews()
+        next.hero?.let { heroSlot?.addView(it, FrameLayout.LayoutParams(-1, -2)) }
         // Keeps lines readable on tablets and wide landscape screens.
         val wide = !landscape && resources.configuration.screenWidthDp > 600
         content.addView(
@@ -214,11 +276,34 @@ class LauncherActivity : ComponentActivity() {
         }
     }
 
-    private fun renderStatus(state: KiboxUiState, chrome: Chrome) {
+    private fun loaderLabel() = host.busyLabel ?: getString(R.string.loader_default)
+
+    private fun renderLoader(blocking: Boolean) {
+        when {
+            !blocking -> hideLoader()
+            loader.visibility == View.VISIBLE -> loader.show(loaderLabel())
+            !loaderPending -> {
+                loaderPending = true
+                loader.postDelayed(showLoader, 300)
+            }
+        }
+    }
+
+    private fun hideLoader() {
+        loader.removeCallbacks(showLoader)
+        loaderPending = false
+        loader.hide()
+        body.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    /** The line stays hidden unless it has something the page itself does not say. */
+    private fun renderStatus(state: KiboxUiState, chrome: Chrome, blocking: Boolean) {
         if (state.note !== model.dismissedNote) model.dismissedNote = null
         val note = state.note?.takeIf { it !== model.dismissedNote }
         var noteShown = false
+        var visible = true
         when {
+            blocking -> visible = false
             state.busy -> message(null, R.color.accent, getString(R.string.working))
             state.updateCheckRunning ->
                 message(null, R.color.accent, getString(R.string.checking))
@@ -226,9 +311,11 @@ class LauncherActivity : ComponentActivity() {
                 noteShown = true
                 toned(note.tone, note.text)
             }
-            chrome.loading -> message(null, R.color.accent, chrome.idle)
-            else -> toned(chrome.idleTone, chrome.idle)
+            !chrome.loading && chrome.idleTone != Tone.OK -> toned(chrome.idleTone, chrome.idle)
+            else -> visible = false
         }
+        if (!visible) stopStatusAnimations()
+        statusRow.show(visible)
         dismiss.show(noteShown)
     }
 
@@ -244,7 +331,7 @@ class LauncherActivity : ComponentActivity() {
     private fun message(glyph: String?, tint: Int, value: String, blink: Boolean = false) {
         val key = "$glyph|$value"
         if (key == shownStatus) return
-        stopAnimations()
+        stopStatusAnimations()
         shownStatus = key
         marker.setTextColor(color(tint))
         if (glyph == null) spinner.start() else marker.text = glyph
@@ -266,11 +353,16 @@ class LauncherActivity : ComponentActivity() {
         status.contentDescription = value
     }
 
-    private fun stopAnimations() {
+    private fun stopStatusAnimations() {
         spinner.stop()
         cursor?.stop()
         cursor = null
         shownStatus = null
+    }
+
+    private fun stopAnimations() {
+        stopStatusAnimations()
+        hideLoader()
     }
 
     private fun openStore(packageName: String) {

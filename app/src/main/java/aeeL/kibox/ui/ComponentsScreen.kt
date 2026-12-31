@@ -21,10 +21,12 @@ class ComponentsScreen(private val host: ScreenHost) : Screen {
         cards.submit(state.components, { it.id }, { ComponentView(host, it.id) }) { card, item ->
             card.bind(item, state.busy)
         }
+        val failed = state.components.any { it.state is PackageState.Failed }
         return Chrome(
             title = context.getString(R.string.title_components),
-            tag = context.getString(R.string.tag_components),
-            idle = context.getString(R.string.components_ready, state.components.size)
+            idle = if (failed) context.getString(R.string.component_failed)
+            else context.getString(R.string.components_ready, state.components.size),
+            idleTone = if (failed) Tone.ERR else Tone.OK
         )
     }
 }
@@ -53,8 +55,9 @@ private class ComponentView(private val host: ScreenHost, private val id: String
     private val spaces = KeyedColumn(context)
 
     override val view = context.column(
-        name, badge, description, versions, progress.view, fetch, upToDate, notes, cacheNote,
-        context.section(R.string.section_per_space), hint, authHint, noSpaces, spaces
+        name, badge, description, versions, progress.view, fetch, upToDate,
+        context.section(R.string.section_per_space), hint, authHint, noSpaces, spaces, notes,
+        cacheNote
     )
 
     private fun fetchPackage() {
@@ -131,7 +134,8 @@ private class ComponentView(private val host: ScreenHost, private val id: String
         host.dialogs.confirm(
             context.getString(R.string.uninstall_title, component),
             context.getString(R.string.uninstall_message, component, space.spaceName),
-            context.getString(R.string.uninstall)
+            context.getString(R.string.uninstall),
+            danger = true
         ) { host.ifIdle { uninstallComponent(id, space.spaceId) } }
     }
 }
@@ -149,20 +153,25 @@ private class SpaceInstallRow(private val context: Context) : Holder {
         onAccounts()
     }
     private val action = context.button("") { onAction() }
+    private val auth = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(login, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = context.dp(8) })
+        addView(accounts, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+    private val footer = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(action, LinearLayout.LayoutParams(-2, -2))
+    }
     override val view = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_panel)
         val p = context.dp(12)
         setPadding(p, p, p, p)
         addView(context.column(name, status))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(login, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = context.dp(8) })
-            addView(accounts, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = context.dp(8) })
-            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(action, LinearLayout.LayoutParams(-2, -2))
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
+        addView(auth, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
+        addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
     }
 
     fun bind(
@@ -187,8 +196,7 @@ private class SpaceInstallRow(private val context: Context) : Holder {
         }
         status.setTextColor(context.color(if (space.installed) R.color.ok else R.color.text_dim))
         val hasAccount = authSupported && space.installed
-        login.show(hasAccount)
-        accounts.show(hasAccount)
+        auth.show(hasAccount)
         login.enable(hasAccount && ready)
         accounts.enable(hasAccount && ready)
         login.contentDescription =

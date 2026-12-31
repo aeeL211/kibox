@@ -4,16 +4,59 @@ import aeeL.kibox.R
 import android.app.AlertDialog
 import android.content.Context
 
+class Choice(
+    val label: String,
+    val detail: String? = null,
+    val enabled: Boolean = true,
+    val selected: Boolean = false,
+    val danger: Boolean = false,
+    val run: () -> Unit
+)
+
 /** At most one dialog at a time. Back dismisses it (platform behaviour). */
 class Dialogs(private val context: Context) {
 
     private var dialog: AlertDialog? = null
 
-    fun confirm(title: String, message: String, action: String, onConfirm: () -> Unit) {
+    fun confirm(
+        title: String, message: String, action: String, danger: Boolean = false,
+        onConfirm: () -> Unit
+    ) {
         val body = context.label(message)
         val builder = builder(title, body)
-            .setPositiveButton(action) { _, _ -> onConfirm() }
+            .setPositiveButton(context.getString(R.string.action_format, action)) { _, _ -> onConfirm() }
         show(builder.create())
+        if (danger) {
+            dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(context.color(R.color.err))
+        }
+    }
+
+    /** A floating list where every option can explain itself. */
+    fun choose(title: String, detail: String?, choices: List<Choice>) {
+        val list = context.column()
+        if (!detail.isNullOrBlank()) list.addView(context.caption(detail))
+        val picker = builder(title, list).create()
+        for (choice in choices) {
+            val head = context.label(
+                if (choice.selected) "❯ ${choice.label}" else choice.label,
+                tint = if (choice.danger) R.color.err else R.color.text, medium = true
+            )
+            val item = context.column(head)
+            if (!choice.detail.isNullOrBlank()) item.addView(context.caption(choice.detail), context.spaced(4))
+            item.setBackgroundResource(R.drawable.bg_row)
+            val p = context.dp(12)
+            item.setPadding(p, context.dp(4), p, p)
+            item.minimumHeight = context.dp(56)
+            item.isSelected = choice.selected
+            item.isFocusable = true
+            item.onTap {
+                picker.dismiss()
+                if (!choice.selected) choice.run()
+            }
+            item.enable(choice.enabled)
+            list.addView(item, context.spaced())
+        }
+        show(picker)
     }
 
     fun <T> pick(title: String, options: List<T>, name: (T) -> String, onPick: (T) -> Unit) {
@@ -43,7 +86,7 @@ class Dialogs(private val context: Context) {
         return AlertDialog.Builder(context)
             .setCustomTitle(heading)
             .setView(context.scrolling(body))
-            .setNegativeButton(R.string.cancel, null)
+            .setNegativeButton(context.getString(R.string.action_format, context.getString(R.string.cancel)), null)
     }
 
     private fun show(next: AlertDialog) {

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings added by the UI rework. Existing strings.xml is left untouched. -->
+<resources>
+    <string name="dismiss_label">tutup</string>
+    <string name="value_on">aktif</string>
+    <string name="value_off">mati</string>
+    <string name="loader_default">memproses</string>
+    <string name="loader_play">menyiapkan %1$s</string>
+    <string name="loader_create">membuat ruang</string>
+    <string name="loader_copy">menyalin data</string>
+    <string name="loader_delete">menghapus ruang</string>
+    <string name="loader_description">Memuat: %1$s</string>
+    <string name="home_mod_failed">Mod %1$s gagal\nBuka game itu untuk mencoba lagi.</string>
+    <string name="page_mod_failed">Mod gagal\nDetailnya ada di panel mod.</string>
+    <string name="component_failed">Unduhan komponen gagal\nDetailnya ada di halaman ini.</string>
+    <string name="status_ready">siap</string>
+    <string name="status_running">berjalan di %1$s</string>
+    <string name="status_no_space">belum ada ruang</string>
+    <string name="space_more">Salin atau hapus ruang</string>
+    <string name="space_chip_description">Ruang %1$s</string>
+    <string name="copy_needs_two">Butuh minimal dua ruang.</string>
+    <string name="delete_default">Ruang Default tidak bisa dihapus.</string>
+    <string name="time_days">%1$d hari</string>
+    <string name="time_hours">%1$d jam</string>
+    <string name="time_minutes">%1$d menit</string>
+    <string name="play_total">Waktu main %1$s</string>
+    <string name="mod_title">mod · %1$s</string>
+    <string name="mod_title_plain">mod</string>
+    <string name="mod_remove_all">Hapus mod (semua ruang)</string>
+    <string name="mod_remove_scope">Berlaku untuk semua ruang.</string>
+    <string name="default_was">bawaan: %1$s</string>
+    <string name="selector_format">%1$s ▾</string>
+    <string name="path_format">~/%1$s</string>
+</resources>
