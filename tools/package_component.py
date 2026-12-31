@@ -124,16 +124,19 @@ def read_license_files(pin: dict, source_dir: pathlib.Path) -> dict[str, bytes]:
 
 
 def build_notice(pin: dict, version_name: str) -> bytes:
+    upstream_tag = pin.get('upstreamTag') or pin.get('tag', '')
     lines = [
         f"{pin['name']} ({pin['package']})",
         f"Upstream: {pin.get('repo', '')}",
-        f"Tag: {pin.get('tag', '')} ({pin.get('commit', '')})",
+        f"Upstream tag: {upstream_tag} ({pin.get('commit', '')})",
+        f"Build tag: {pin.get('tag', '')}",
         f"Version: {version_name} / {pin['versionCode']}",
         f"License: {pin.get('license', '')} (see LICENSE and LICENSES/)",
         "",
         "Modifications for Kibox:",
         "- Built from source for arm64-v8a only.",
         "- Removed ML Kit barcode/document scanning and map rendering runtimes.",
+        "- Applied Kibox Play Games fixes (profile creation, snapshots, leaderboards).",
         "- Re-signed with the Kibox release key for installation inside the container.",
         "",
     ]

@@ -3,10 +3,11 @@
   "name": "microG (Play Games)",
   "description": "Layanan Google Play pengganti untuk login akun dan Play Games di dalam ruang.",
   "repo": "https://github.com/microg/GmsCore.git",
-  "tag": "v0.3.19.252432",
+  "upstreamTag": "v0.3.19.252432",
+  "tag": "v0.3.20.252432",
   "commit": "998388eba3cc2e09deae4a5387c962e3fc6770e4",
-  "versionCode": 252432038,
-  "versionName": "0.3.19.252432",
+  "versionCode": 252432040,
+  "versionName": "0.3.20.252432",
   "package": "com.google.android.gms",
   "license": "Apache-2.0",
   "licenseFiles": [
@@ -17,8 +18,8 @@
   ],
   "minKiboxVersion": 1000,
   "notes": [
-    "Login Google dan Play Games lewat microG. Dukungan Play Games microG masih parsial.",
-    "Game yang belum punya data Play Games bisa gagal login (microg/GmsCore#3493); inisialisasi sekali dengan Play Games asli.",
+    "Login Google lewat microG. Dukungan Play Games microG masih parsial.",
+    "Build ini memuat patch Play Games Kibox: profil baru, cloud save (snapshot), leaderboard, dan pemulihan akun.",
     "ID dukungan (Support ID) belum tersinkron (microg/GmsCore#3492)."
   ]
 }

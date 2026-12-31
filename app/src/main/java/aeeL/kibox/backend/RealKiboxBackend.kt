@@ -1,6 +1,7 @@
 package aeeL.kibox.backend
 
 import aeeL.kibox.R
+import aeeL.kibox.components.ComponentAccounts
 import aeeL.kibox.components.ComponentIndex
 import aeeL.kibox.components.ComponentPackageInfo
 import aeeL.kibox.components.ComponentPackageManager
@@ -179,6 +180,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         val state = liveComponentStates[info.id]
             ?: if (active != null) PackageState.Idle else PackageState.NotInstalled
         val apkPackage = active?.manifest?.apks?.firstOrNull()?.packageName
+        val authSupported = ComponentAccounts.packageName(info.id, active?.manifest) != null
         val spaces = componentSpaces.map { space ->
             val version = apkPackage?.let { space.installedVersions[it] }
             ComponentSpace(
@@ -198,6 +200,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             updateAvailable = active != null && info.versionCode > active.manifest.versionCode,
             spaces = spaces,
             notes = info.notes,
+            authSupported = authSupported,
         )
     }
 
@@ -935,6 +938,79 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 appContext.getString(
                     R.string.component_space_uninstall_failed,
                     spaceName(spaceId),
+                ),
+            )
+        }
+        publish()
+    }
+
+    override fun loginComponent(id: String, spaceId: Int) =
+        launchComponentAccount(id, spaceId, login = true)
+
+    override fun openComponentAccounts(id: String, spaceId: Int) =
+        launchComponentAccount(id, spaceId, login = false)
+
+    private fun launchComponentAccount(id: String, spaceId: Int, login: Boolean) = runBusy {
+        val active = activeComponents[id] ?: withContext(Dispatchers.IO) {
+            componentStore.activeComponent(id)
+        }
+        val packageName = ComponentAccounts.packageName(id, active?.manifest)
+        if (active == null || packageName == null) {
+            setNote(Tone.WARN, appContext.getString(R.string.component_download_first_note))
+            publish()
+            return@runBusy
+        }
+        if (!engine.spaceExists(spaceId)) {
+            setNote(Tone.ERR, appContext.getString(R.string.spaces_gone))
+            publish()
+            return@runBusy
+        }
+        if (engine.componentVersionName(packageName, spaceId) == null) {
+            setNote(
+                Tone.WARN,
+                appContext.getString(
+                    R.string.component_space_not_installed_note,
+                    active.manifest.name,
+                    spaceName(spaceId),
+                ),
+            )
+            publish()
+            return@runBusy
+        }
+        // The container shares one pool of proxy process slots, so the
+        // account screen runs alone like a game does.
+        val guests = (GameCatalog.games.map { it.packageName } +
+            (activeComponents.values + active).flatMap { component ->
+                component.manifest.apks.map { it.packageName }
+            }).distinct()
+        engine.stopOtherGuests(guests, packageName, spaceId)
+        val opened = try {
+            engine.startComponentActivity(
+                packageName,
+                if (login) ComponentAccounts.LOGIN_ACTIVITY else ComponentAccounts.ACCOUNTS_ACTIVITY,
+                if (login) null else ComponentAccounts.ACCOUNTS_URI,
+                spaceId,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            false
+        }
+        val name = spaceName(spaceId)
+        if (opened) {
+            setNote(
+                Tone.OK,
+                appContext.getString(
+                    if (login) R.string.component_login_opened else R.string.component_accounts_opened,
+                    name,
+                ),
+            )
+        } else {
+            setNote(
+                Tone.ERR,
+                appContext.getString(
+                    if (login) R.string.component_login_failed else R.string.component_accounts_failed,
+                    name,
                 ),
             )
         }

@@ -53,23 +53,31 @@ jobs:
       - name: Build microG from pinned source
         run: |
           set -euo pipefail
+          upstream_tag=$(python3 -c "import json; print(json.load(open('components/gms/pin.json'))['upstreamTag'])")
           tag=$(python3 -c "import json; print(json.load(open('components/gms/pin.json'))['tag'])")
           commit=$(python3 -c "import json; print(json.load(open('components/gms/pin.json'))['commit'])")
-          git clone --depth 1 --branch "$tag" https://github.com/microg/GmsCore.git gms-src
+          expected_version=$(python3 -c "import json; pin=json.load(open('components/gms/pin.json')); print(f\"Starting build for GMS version {pin['versionName']} ({pin['versionCode']})\")")
+          git clone --depth 1 --branch "$upstream_tag" https://github.com/microg/GmsCore.git gms-src
           actual=$(git -C gms-src rev-parse HEAD)
           test "$actual" = "$commit" \
             || { echo "::error::microG tag moved: $actual != $commit"; exit 1; }
           git -C gms-src apply "$GITHUB_WORKSPACE/components/gms/build.patch"
+          git -C gms-src apply "$GITHUB_WORKSPACE/components/gms/playgames.patch"
           printf 'modules.nearby=false\nmodules.hms=false\n' > gms-src/local.properties
           git -C gms-src add -A
           git -C gms-src -c user.name="Kibox CI" -c user.email="kibox@localhost" \
             commit -q -m "Kibox component build patch"
           git -C gms-src tag -f "$tag"
+          test "$(git -C gms-src describe --tags --abbrev=0 --match='v[0-9]*')" = "$tag" \
+            || { echo "::error::microG version tag is not $tag"; exit 1; }
           cd gms-src
           chmod +x gradlew
+          log="$RUNNER_TEMP/gradle-component.log"
           ./gradlew --no-daemon --console=plain --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
-            :play-services-core:assembleMapboxDefaultRelease
+            :play-services-core:assembleMapboxDefaultRelease 2>&1 | tee "$log"
+          grep -F "$expected_version" "$log" \
+            || { echo "::error::microG build did not report $expected_version"; exit 1; }
           apk=$(find play-services-core/build/outputs/apk -name '*.apk' | head -n 1)
           test -f "$apk" || { echo "::error::microG APK was not produced"; exit 1; }
           echo "MICROG_APK=$PWD/$apk" >> "$GITHUB_ENV"

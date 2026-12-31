@@ -1,9 +1,12 @@
 package aeeL.kibox.container
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
@@ -321,6 +324,35 @@ class BlackBoxEngine(private val context: Context) : BoxEngine {
                 false
             }
         }
+
+    override suspend fun startComponentActivity(
+        packageName: String,
+        className: String,
+        data: String?,
+        spaceId: Int,
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val intent = Intent().apply {
+                component = ComponentName(packageName, className)
+                if (data != null) {
+                    action = Intent.ACTION_VIEW
+                    this.data = Uri.parse(data)
+                }
+            }
+            val resolved = BlackBoxCore.getBPackageManager().resolveActivity(
+                intent, PackageManager.GET_ACTIVITIES, null, spaceId
+            )
+            if (resolved == null) {
+                return@withContext false
+            }
+            BlackBoxCore.get().startActivity(intent, spaceId)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            false
+        }
+    }
 
     private fun packageVersionName(packageName: String, spaceId: Int): String? = try {
         BlackBoxCore.getBPackageManager().getPackageInfo(packageName, 0, spaceId)?.versionName

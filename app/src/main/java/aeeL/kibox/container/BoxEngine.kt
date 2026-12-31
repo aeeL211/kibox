@@ -78,4 +78,15 @@ interface BoxEngine {
 
     /** Removes [packageName] from [spaceId] only; other spaces keep their copy. */
     suspend fun uninstallComponent(packageName: String, spaceId: Int): Boolean
+
+    /**
+     * Starts the exported activity [className] of [packageName] in [spaceId].
+     * When [data] is set the intent views that URI. Failures are `false`.
+     */
+    suspend fun startComponentActivity(
+        packageName: String,
+        className: String,
+        data: String?,
+        spaceId: Int,
+    ): Boolean
 }

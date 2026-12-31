@@ -50,4 +50,6 @@ private class UnwiredBackend(message: String) : KiboxBackend {
     override fun updateComponent(id: String) = Unit
     override fun installComponent(id: String, spaceId: Int) = Unit
     override fun uninstallComponent(id: String, spaceId: Int) = Unit
+    override fun loginComponent(id: String, spaceId: Int) = Unit
+    override fun openComponentAccounts(id: String, spaceId: Int) = Unit
 }

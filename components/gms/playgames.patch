@@ -1,0 +1,1236 @@
+diff --git a/play-services-core-proto/src/main/proto/snapshot.proto b/play-services-core-proto/src/main/proto/snapshot.proto
+index 60fc7d2f..c3c27c49 100644
+--- a/play-services-core-proto/src/main/proto/snapshot.proto
++++ b/play-services-core-proto/src/main/proto/snapshot.proto
+@@ -10,7 +10,7 @@ service SnapshotsExtended {
+   rpc DeleteSnapshot (DeleteSnapshotInfo) returns (EmptyResult);
+   rpc ResolveSnapshotHead(ResolveSnapshotHeadRequest) returns (ResolveSnapshotHeadResponse);
+   rpc PrepareSnapshotRevision(PrepareSnapshotRevisionRequest) returns (PrepareSnapshotRevisionResponse);
+-  rpc CommitSnapshotRevision(CommitSnapshotRevisionRequest) returns (EmptyResult);
++  rpc CommitSnapshotRevision(CommitSnapshotRevisionRequest) returns (CommitSnapshotRevisionResponse);
+ }
+ 
+ message ResolveSnapshotHeadResponse {
+@@ -66,6 +66,11 @@ message DeleteSnapshotInfo {
+   optional string snapshotId = 2;
+ }
+ 
++message CommitSnapshotRevisionResponse {
++  optional string snapshotId = 1;
++  optional SnapshotMetadata snapshotMetadata = 2;
++}
++
+ message EmptyResult {
+ 
+ }
+@@ -105,8 +110,8 @@ message SnapshotContent {
+ }
+ 
+ message SnapshotTimeInfo {
+-  required int64 timestamp = 1;
+-  required int32 playedTime = 2;
++  optional int64 timestamp = 1;
++  optional int32 playedTime = 2;
+ }
+ 
+ message SnapshotContentInfo {
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/GamesConfigurationService.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/GamesConfigurationService.kt
+index 4ddbb924..4d1ab4b4 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/GamesConfigurationService.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/GamesConfigurationService.kt
+@@ -28,6 +28,7 @@ private const val MSG_SET_DEFAULT_ACCOUNT = 2
+ private const val MSG_GET_PLAYER = 3
+ private const val MSG_SET_PLAYER = 4
+ private const val MSG_GET_PLAYED_GAMES = 5
++private const val MSG_FORGET_ACCOUNT = 6
+ 
+ private const val MSG_DATA_PACKAGE_NAME = "package_name"
+ private const val MSG_DATA_ACCOUNT = "account"
+@@ -88,6 +89,14 @@ class GamesConfigurationService : Service() {
+                         )
+                     }
+ 
++                    MSG_FORGET_ACCOUNT -> {
++                        val account = msg.data?.getParcelable<Account>(MSG_DATA_ACCOUNT)
++                        if (account != null) forgetAccount(account)
++                        bundleOf(
++                            MSG_DATA_ACCOUNT to account
++                        )
++                    }
++
+                     else -> Bundle.EMPTY
+                 }
+                 msg.replyTo?.send(Message.obtain().also {
+@@ -155,6 +164,16 @@ class GamesConfigurationService : Service() {
+         editor.apply()
+     }
+ 
++    private fun forgetAccount(account: Account) {
++        val editor: SharedPreferences.Editor = preferences.edit()
++        for ((key, value) in preferences.all) {
++            val isAccountChoice = key.startsWith(PREF_ACCOUNT_PREFIX) && value == account.name
++            val isCachedPlayer = key.startsWith(PREF_PLAYER_PREFIX) && key.endsWith(":" + account.name)
++            if (isAccountChoice || isCachedPlayer) editor.remove(key)
++        }
++        editor.apply()
++    }
++
+     private fun loadPlayedGames(): ArrayList<String>? {
+         val packageNames = ArrayList<String>()
+         for (key in preferences.all.keys) {
+@@ -237,6 +256,15 @@ class GamesConfigurationService : Service() {
+             })
+         }
+ 
++        suspend fun forgetAccount(context: Context, account: Account) {
++            singleRequest(context, Message.obtain().apply {
++                what = MSG_FORGET_ACCOUNT
++                data = bundleOf(
++                    MSG_DATA_ACCOUNT to account
++                )
++            })
++        }
++
+         suspend fun loadPlayedGames(context: Context): ArrayList<String>? {
+             return singleRequest(context, Message.obtain().apply {
+                 what = MSG_GET_PLAYED_GAMES
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/GamesService.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/GamesService.kt
+index e92d36ff..abccbba2 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/GamesService.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/GamesService.kt
+@@ -8,6 +8,7 @@ package org.microg.gms.games
+ import android.accounts.Account
+ import android.accounts.AccountManager
+ import android.app.PendingIntent
++import android.content.ContentValues
+ import android.content.Context
+ import android.content.Intent
+ import android.net.Uri
+@@ -57,7 +58,20 @@ import org.microg.gms.common.Constants
+ import org.microg.gms.common.GmsService
+ import org.microg.gms.common.PackageUtils
+ import org.microg.gms.games.achievements.AchievementsApiClient
++import org.microg.gms.games.leaderboards.LeaderboardDefinition
++import org.microg.gms.games.leaderboards.LeaderboardScoresRequest
++import org.microg.gms.games.leaderboards.LeaderboardsApiClient
++import org.microg.gms.games.leaderboards.LoadedLeaderboardScores
++import org.microg.gms.games.leaderboards.buildLeaderboardDataHolder
++import org.microg.gms.games.leaderboards.buildLeaderboardScoresDataHolder
++import org.microg.gms.games.leaderboards.buildScoreSubmissionDataHolder
++import org.microg.gms.games.leaderboards.getPageToken
++import org.microg.gms.games.leaderboards.toIncludeRankType
++import org.microg.gms.games.leaderboards.toLeaderboardScoresRequest
++import org.microg.gms.games.leaderboards.toScoreTimeSpan
+ import org.microg.gms.games.snapshot.SnapshotsDataClient
++import org.microg.gms.games.snapshot.mostRecentSnapshot
++import org.microg.gms.games.snapshot.toMillis
+ import org.microg.gms.games.utils.AccountPromptManager
+ import org.microg.gms.utils.warnOnTransactionIssues
+ import java.io.File
+@@ -155,6 +169,10 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+ 
+     private val pattern: Pattern = Pattern.compile("[0-9a-zA-Z-._~]{1,100}")
+     private var saveName: String? = null
++    private var snapshotId: String? = null
++    private var conflictingSnapshotIds: List<String> = emptyList()
++    private val leaderboardDefinitions = HashMap<String, LeaderboardDefinition>()
++    private var loadedLeaderboardScores: LoadedLeaderboardScores? = null
+ 
+     override fun clientDisconnecting(clientId: Long) {
+         Log.d(TAG, "Not yet implemented: clientDisconnecting($clientId)")
+@@ -229,7 +247,7 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+     }
+ 
+     override fun submitScore(callbacks: IGamesCallbacks?, leaderboardId: String?, score: Long) {
+-        Log.d(TAG, "Not yet implemented: submitScore($leaderboardId, $score)")
++        submitLeaderboardScore(callbacks, leaderboardId, score, null)
+     }
+ 
+     override fun loadLeaderboards(callbacks: IGamesCallbacks?) {
+@@ -248,7 +266,8 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+         maxResults: Int,
+         forceReload: Boolean
+     ) {
+-        Log.d(TAG, "Not yet implemented: loadTopScores($leaderboardId, $span, $leaderboardCollection, $maxResults, $forceReload)")
++        Log.d(TAG, "Method loadTopScores($leaderboardId, $span, $leaderboardCollection, $maxResults, $forceReload) called")
++        loadLeaderboardScores(callbacks, leaderboardId, span, leaderboardCollection, maxResults, playerCentered = false)
+     }
+ 
+     override fun loadPlayerCenteredScores(
+@@ -259,12 +278,78 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+         maxResults: Int,
+         forceReload: Boolean
+     ) {
+-        Log.d(TAG, "Not yet implemented: loadPlayerCenteredScores($leaderboardId, $span, $leaderboardCollection, $maxResults, $forceReload)")
++        Log.d(TAG, "Method loadPlayerCenteredScores($leaderboardId, $span, $leaderboardCollection, $maxResults, $forceReload) called")
++        loadLeaderboardScores(callbacks, leaderboardId, span, leaderboardCollection, maxResults, playerCentered = true)
++    }
++
++    private fun loadLeaderboardScores(
++        callbacks: IGamesCallbacks?, leaderboardId: String?, span: Int, leaderboardCollection: Int, maxResults: Int, playerCentered: Boolean
++    ) {
++        val id = leaderboardId?.takeIf { it.isNotEmpty() }
++        if (id == null) {
++            callbacks?.onLeaderboardScoresLoaded(DataHolder.empty(CommonStatusCodes.DEVELOPER_ERROR), DataHolder.empty(CommonStatusCodes.DEVELOPER_ERROR))
++            return
++        }
++        loadLeaderboardScores(callbacks, LeaderboardScoresRequest(id, span, leaderboardCollection, playerCentered), maxResults)
++    }
++
++    private fun loadLeaderboardScores(callbacks: IGamesCallbacks?, request: LeaderboardScoresRequest, maxResults: Int, pageDirection: Int? = null) {
++        lifecycleScope.launchWhenStarted {
++            runCatching {
++                val authResponse = withContext(Dispatchers.IO) {
++                    AuthManager(context, account.name, packageName, SERVICE_GAMES_LITE).apply { isPermitted = true }.requestAuth(true)
++                }
++                val oauthToken = authResponse.auth ?: throw RuntimeException("oauthToken is null")
++                val definition = leaderboardDefinitions[request.leaderboardId]
++                    ?: LeaderboardsApiClient.getLeaderboardById(context, oauthToken, request.leaderboardId).also {
++                        leaderboardDefinitions[request.leaderboardId] = it
++                    }
++                // The API returns at most 30 scores per page
++                val pageSize = maxResults.coerceIn(1, 30)
++                val response = if (request.playerCentered) {
++                    LeaderboardsApiClient.requestLeaderboardScoresListWindowById(
++                        context, oauthToken, request.leaderboardId, request.collection.toIncludeRankType(),
++                        request.timeSpan.toScoreTimeSpan(), request.pageToken, pageSize
++                    )
++                } else {
++                    LeaderboardsApiClient.requestLeaderboardScoresById(
++                        context, oauthToken, request.leaderboardId, request.pageToken, request.collection.toIncludeRankType(),
++                        request.timeSpan.toScoreTimeSpan(), pageSize
++                    )
++                }
++                val key = request.copy(pageToken = null)
++                val previous = loadedLeaderboardScores?.takeIf { pageDirection != null && it.request == key }
++                val loaded = (previous ?: LoadedLeaderboardScores(key)).apply { add(response, if (previous != null) pageDirection else null) }
++                loadedLeaderboardScores = loaded
++                Log.d(TAG, "loadLeaderboardScores: ${response.items.size} score(s) for ${request.leaderboardId}, ${loaded.entries.size} in total")
++                callbacks?.onLeaderboardScoresLoaded(
++                    buildLeaderboardDataHolder(key, definition, response, loaded),
++                    buildLeaderboardScoresDataHolder(loaded.entries, GamesStatusCodes.OK.code, loaded.toHeader())
++                )
++            }.onFailure {
++                Log.w(TAG, "loadLeaderboardScores: error", it)
++                callbacks?.onLeaderboardScoresLoaded(
++                    buildLeaderboardDataHolder(request, leaderboardDefinitions[request.leaderboardId], null),
++                    buildLeaderboardScoresDataHolder(emptyList(), GamesStatusCodes.NETWORK_ERROR_NO_DATA.code)
++                )
++            }
++        }
+     }
+ 
+     override fun loadMoreScores(callbacks: IGamesCallbacks?, previousheader: Bundle?, maxResults: Int, pageDirection: Int) {
+-        runCatching { previousheader?.keySet() }
+-        Log.d(TAG, "Not yet implemented: loadMoreScores($previousheader, $maxResults, $pageDirection)")
++        Log.d(TAG, "Method loadMoreScores($maxResults, $pageDirection) called")
++        val request = runCatching { previousheader?.toLeaderboardScoresRequest() }.getOrNull()
++        val pageToken = runCatching { previousheader?.getPageToken(pageDirection) }.getOrNull()
++        if (request == null || pageToken == null) {
++            // No further page in that direction, return what was loaded so far
++            val loaded = loadedLeaderboardScores?.takeIf { it.request == request }
++            callbacks?.onLeaderboardScoresLoaded(
++                DataHolder.empty(GamesStatusCodes.OK.code),
++                buildLeaderboardScoresDataHolder(loaded?.entries.orEmpty(), GamesStatusCodes.OK.code, loaded?.toHeader() ?: previousheader)
++            )
++            return
++        }
++        loadLeaderboardScores(callbacks, request.copy(pageToken = pageToken), maxResults, pageDirection)
+     }
+ 
+     override fun loadAchievements(callbacks: IGamesCallbacks?) {
+@@ -562,7 +647,26 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+     }
+ 
+     override fun submitLeaderboardScore(callbacks: IGamesCallbacks?, leaderboardId: String?, score: Long, scoreTag: String?) {
+-        Log.d(TAG, "Not yet implemented: submitLeaderboardScore($leaderboardId, $score, $scoreTag)")
++        Log.d(TAG, "Method submitLeaderboardScore($leaderboardId, $score, $scoreTag) called")
++        val id = leaderboardId?.takeIf { it.isNotEmpty() }
++        if (id == null) {
++            callbacks?.onScoreSubmitted(DataHolder.empty(CommonStatusCodes.DEVELOPER_ERROR))
++            return
++        }
++        lifecycleScope.launchWhenStarted {
++            runCatching {
++                val authResponse = withContext(Dispatchers.IO) {
++                    AuthManager(context, account.name, packageName, SERVICE_GAMES_LITE).apply { isPermitted = true }.requestAuth(true)
++                }
++                val oauthToken = authResponse.auth ?: throw RuntimeException("oauthToken is null")
++                val response = LeaderboardsApiClient.submitLeaderboardScores(context, oauthToken, id, score.toString(), scoreTag)
++                Log.d(TAG, "submitLeaderboardScore: new best for ${response.beatenScoreTimeSpans}")
++                callbacks?.onScoreSubmitted(buildScoreSubmissionDataHolder(id, player.playerId, score, scoreTag, response))
++            }.onFailure {
++                Log.w(TAG, "submitLeaderboardScore: error", it)
++                callbacks?.onScoreSubmitted(DataHolder.empty(GamesStatusCodes.NETWORK_ERROR_OPERATION_FAILED.code))
++            }
++        }
+     }
+ 
+     override fun setAchievementSteps(callbacks: IGamesCallbacks?, achievementId: String, numSteps: Int, windowToken: IBinder?, extras: Bundle?) {
+@@ -617,6 +721,43 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+ 
+     override fun loadSnapshots(callbacks: IGamesCallbacks?, forceReload: Boolean) {
+         Log.d(TAG, "Method loadSnapshots(forceReload:$forceReload) called")
++        lifecycleScope.launchWhenStarted {
++            runCatching {
++                val authResponse = withContext(Dispatchers.IO) {
++                    AuthManager(context, account.name, packageName, "$SERVICE_GAMES_LITE ${Scopes.DRIVE_APPFOLDER}").apply { isPermitted = true }.requestAuth(true)
++                }
++                var oauthToken: String? = null
++                if (authResponse.auth?.let { oauthToken = it } == null) {
++                    throw RuntimeException("oauthToken is null")
++                }
++                val snapshots = SnapshotsDataClient.get(context).loadSnapshotData(oauthToken!!)
++                Log.d(TAG, "loadSnapshots: ${snapshots.size} snapshot(s): ${snapshots.map { it.uniqueName }}")
++                val columns = PlayerColumns.CURRENT_PLAYER_COLUMNS.toTypedArray() +
++                        GameColumns.CURRENT_GAME_COLUMNS.toTypedArray() +
++                        SnapshotColumns.CURRENT_GAME_COLUMNS.toTypedArray()
++                val builder = DataHolder.builder(columns)
++                val playerValues = (player as? PlayerEntity)?.toContentValues()
++                snapshots.forEach { snapshot ->
++                    val row = playerValues?.let { ContentValues(it) } ?: ContentValues()
++                    snapshot.id?.let { row.put(SnapshotColumns.EXTERNAL_SNAPSHOT_ID, it) }
++                    snapshot.coverImage?.url?.let { row.put(SnapshotColumns.COVER_ICON_IMAGE_URL, it) }
++                    snapshot.coverImage?.width?.let { row.put(SnapshotColumns.COVER_ICON_IMAGE_WIDTH, it) }
++                    snapshot.coverImage?.height?.let { row.put(SnapshotColumns.COVER_ICON_IMAGE_HEIGHT, it) }
++                    snapshot.uniqueName?.let { row.put(SnapshotColumns.UNIQUE_NAME, it) }
++                    snapshot.title?.let { row.put(SnapshotColumns.TITLE, it) }
++                    snapshot.description?.let { row.put(SnapshotColumns.DESCRIPTION, it) }
++                    snapshot.lastModifiedMillis?.toLongOrNull()?.let { row.put(SnapshotColumns.LAST_MODIFIED_TIMESTAMP, it) }
++                    snapshot.durationMillis?.toLongOrNull()?.let { row.put(SnapshotColumns.DURATION, it) }
++                    snapshot.progressValue?.toLongOrNull()?.let { row.put(SnapshotColumns.PROGRESS_VALUE, it) }
++                    row.put(SnapshotColumns.PENDING_CHANGE_COUNT, 0)
++                    builder.withRow(row)
++                }
++                callbacks?.onSnapshotsLoaded(builder.build(GamesStatusCodes.OK.code))
++            }.onFailure {
++                Log.w(TAG, "loadSnapshots: error", it)
++                callbacks?.onSnapshotsLoaded(DataHolder.empty(GamesStatusCodes.INTERNAL_ERROR.code))
++            }
++        }
+     }
+ 
+     override fun commitSnapshot(
+@@ -636,9 +777,12 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+                     if (authResponse.auth?.let { oauthToken = it } == null) {
+                         throw RuntimeException("oauthToken is null")
+                     }
+-                    val result = SnapshotsDataClient.get(context).commitSnapshot(oauthToken!!, saveName, change, contents, maxCoverImageSize)
+-                    if (result == true) {
+-                        callbacks?.commitSnapshotResult(DataHolder.empty(GamesStatusCodes.OK.code))
++                    val committedSnapshot = SnapshotsDataClient.get(context).commitSnapshot(oauthToken!!, saveName, str ?: snapshotId, conflictingSnapshotIds, change, contents, maxCoverImageSize)
++                    if (committedSnapshot != null) {
++                        Log.d(TAG, "commitSnapshot: committed revision ${committedSnapshot.snapshotId}")
++                        snapshotId = committedSnapshot.snapshotId ?: snapshotId
++                        conflictingSnapshotIds = emptyList()
++                        callbacks?.commitSnapshotResult(buildSnapshotMetadata(committedSnapshot))
+                     } else {
+                         callbacks?.commitSnapshotResult(DataHolder.empty(GamesStatusCodes.SNAPSHOT_COMMIT_FAILED.code))
+                     }
+@@ -652,6 +796,28 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+         }
+     }
+ 
++    private fun buildSnapshotMetadata(snapshot: org.microg.gms.games.Snapshot?): DataHolder {
++        val columns = PlayerColumns.CURRENT_PLAYER_COLUMNS.toTypedArray() +
++                GameColumns.CURRENT_GAME_COLUMNS.toTypedArray() +
++                SnapshotColumns.CURRENT_GAME_COLUMNS.toTypedArray()
++        val row = (player as? PlayerEntity)?.toContentValues() ?: ContentValues()
++        snapshotId?.let { row.put(SnapshotColumns.EXTERNAL_SNAPSHOT_ID, it) }
++        saveName?.let {
++            row.put(SnapshotColumns.UNIQUE_NAME, it)
++            row.put(SnapshotColumns.TITLE, it)
++        }
++        snapshot?.content?.description?.let { row.put(SnapshotColumns.DESCRIPTION, it) }
++        snapshot?.content?.snapshotTimeInfo?.toMillis()?.let { row.put(SnapshotColumns.LAST_MODIFIED_TIMESTAMP, it) }
++        snapshot?.content?.duration?.let { row.put(SnapshotColumns.DURATION, it) }
++        snapshot?.content?.progressValue?.let { row.put(SnapshotColumns.PROGRESS_VALUE, it) }
++        snapshot?.content?.deviceName?.let { row.put(SnapshotColumns.DEVICE_NAME, it) }
++        snapshot?.coverImage?.imageUrl?.let { row.put(SnapshotColumns.COVER_ICON_IMAGE_URL, it) }
++        snapshot?.coverImage?.width?.let { row.put(SnapshotColumns.COVER_ICON_IMAGE_WIDTH, it) }
++        snapshot?.coverImage?.height?.let { row.put(SnapshotColumns.COVER_ICON_IMAGE_HEIGHT, it) }
++        row.put(SnapshotColumns.PENDING_CHANGE_COUNT, 0)
++        return DataHolder.builder(columns).withRow(row).build(CommonStatusCodes.SUCCESS)
++    }
++
+     override fun loadEvents(callbacks: IGamesCallbacks?, forceReload: Boolean) {
+         Log.d(TAG, "Not yet implemented: loadEvents($forceReload)")
+     }
+@@ -662,6 +828,7 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+ 
+     override fun discardAndCloseSnapshot(contents: Contents?) {
+         Log.d(TAG, "discardAndCloseSnapshot: $contents")
++        runCatching { contents?.parcelFileDescriptor?.close() }
+     }
+ 
+     override fun loadEventsById(callbacks: IGamesCallbacks?, forceReload: Boolean, eventsIds: Array<out String>?) {
+@@ -706,23 +873,32 @@ class GamesServiceImpl(val context: Context, override val lifecycle: Lifecycle,
+                     unknownFileInt3 = 3
+                 }.build()
+                 val resolveSnapshotHeadResponse = SnapshotsDataClient.get(context).resolveSnapshotHead(oauthToken!!, resolveSnapshotHeadRequest)
+-                val contentUrl = resolveSnapshotHeadResponse?.snapshotMetadata?.snapshot?.snapshotContentInfo?.url
++                // The server returns the head plus unresolved conflicting revisions. Use the content of the most recently
++                // modified one; committing on top of the head with the conflicting revisions listed resolves the conflict.
++                val metadata = resolveSnapshotHeadResponse?.snapshotMetadata
++                val snapshotProto = metadata?.mostRecentSnapshot()
++                snapshotId = metadata?.snapshot?.snapshotId ?: snapshotProto?.snapshotId
++                conflictingSnapshotIds = metadata?.snapshots.orEmpty().mapNotNull { it.snapshotId }
++                if (conflictingSnapshotIds.isNotEmpty()) {
++                    Log.d(TAG, "resolveSnapshotHead: head $snapshotId, conflicting: $conflictingSnapshotIds, using ${snapshotProto?.snapshotId}")
++                }
++                val contentUrl = snapshotProto?.snapshotContentInfo?.url
+                 if (contentUrl != null) {
+                     val contentByteArray = SnapshotsDataClient.get(context).getDataFromDrive(oauthToken!!, contentUrl)
+-                    val fileOutputStream = FileOutputStream(file)
+-                    fileOutputStream.write(contentByteArray)
++                        ?: throw RuntimeException("Failed to download snapshot content")
++                    FileOutputStream(file).use { it.write(contentByteArray) }
+                 }
+-                val columns = PlayerColumns.CURRENT_PLAYER_COLUMNS.toTypedArray() +
+-                        GameColumns.CURRENT_GAME_COLUMNS.toTypedArray() +
+-                        SnapshotColumns.CURRENT_GAME_COLUMNS.toTypedArray()
+                 val dataHolder = if (player is PlayerEntity) {
+-                    DataHolder.builder(columns)
+-                        .withRow(player.toContentValues()).build(CommonStatusCodes.SUCCESS)
++                    buildSnapshotMetadata(snapshotProto)
+                 } else {
++                    val columns = PlayerColumns.CURRENT_PLAYER_COLUMNS.toTypedArray() +
++                            GameColumns.CURRENT_GAME_COLUMNS.toTypedArray() +
++                            SnapshotColumns.CURRENT_GAME_COLUMNS.toTypedArray()
+                     DataHolder.builder(columns).build(CommonStatusCodes.SIGN_IN_REQUIRED)
+                 }
+                 callbacks.onResolveSnapshotHead(dataHolder, Contents(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE), 1, ParcelFileDescriptor.MODE_READ_WRITE, driveId, true, null))
+             }.onFailure {
++                Log.w(TAG, "resolveSnapshotHead: error", it)
+                 callbacks.onResolveSnapshotHead(DataHolder.empty(GamesStatusCodes.SNAPSHOT_COMMIT_FAILED.code), null)
+             }
+         }
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/GamesSignInActivity.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/GamesSignInActivity.kt
+index e116c6af..05e9c0b4 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/GamesSignInActivity.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/GamesSignInActivity.kt
+@@ -10,9 +10,11 @@ import android.content.Intent
+ import android.os.Bundle
+ import android.util.Log
+ import android.view.Gravity
++import androidx.appcompat.app.AlertDialog
+ import androidx.appcompat.app.AppCompatActivity
+ import androidx.core.content.IntentCompat
+ import androidx.lifecycle.lifecycleScope
++import com.google.android.gms.R
+ import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+ import com.google.android.gms.auth.api.signin.internal.SignInConfiguration
+@@ -20,6 +22,9 @@ import com.google.android.gms.common.api.Scope
+ import com.google.android.gms.common.api.Status
+ import org.microg.gms.auth.AuthConstants
+ import org.microg.gms.auth.signin.AuthSignInActivity
++import org.microg.gms.utils.getApplicationLabel
++import kotlin.coroutines.resume
++import kotlin.coroutines.suspendCoroutine
+ 
+ private const val TAG = "GamesSignIn"
+ 
+@@ -57,18 +62,40 @@ class GamesSignInActivity : AppCompatActivity() {
+ 
+     private suspend fun signIn(account: Account) {
+         Log.d(TAG, "Sign in as ${account.name}")
+-        if (performGamesSignIn(this, gamePackageName!!, account, permitted = true, scopes = scopes)) {
+-            if (GameProfileSettings.getAllowUploadGamePlayed(this)) {
+-                runCatching { notifyGamePlayed(this, gamePackageName!!, account) }
+-            }
+-            GamesConfigurationService.setDefaultAccount(this, gamePackageName, account)
++        val signedIn = try {
++            performGamesSignIn(this, gamePackageName!!, account, permitted = true, scopes = scopes)
++        } catch (e: PlayerNotFoundException) {
++            Log.d(TAG, "No Play Games profile for ${account.name}, asking to create one")
++            confirmCreatePlayer(account) &&
++                    performGamesSignIn(this, gamePackageName!!, account, permitted = true, scopes = scopes, allowCreatePlayer = true)
++        }
++        if (!signedIn) {
++            // Reporting success here would make the game retry the sign-in immediately.
++            Log.d(TAG, "Sign in as ${account.name} failed")
++            finish()
++            return
+         }
++        if (GameProfileSettings.getAllowUploadGamePlayed(this)) {
++            runCatching { notifyGamePlayed(this, gamePackageName!!, account) }
++        }
++        GamesConfigurationService.setDefaultAccount(this, gamePackageName, account)
+         setResult(RESULT_OK, Intent().apply {
+             putExtra(EXTRA_ACCOUNT, account)
+         })
+         finish()
+     }
+ 
++    private suspend fun confirmCreatePlayer(account: Account): Boolean = suspendCoroutine { continuation ->
++        val gameName = packageManager.getApplicationLabel(gamePackageName!!)
++        AlertDialog.Builder(this)
++            .setTitle(R.string.games_create_player_title)
++            .setMessage(getString(R.string.games_create_player_message, gameName, account.name))
++            .setPositiveButton(R.string.games_create_player_confirm) { _, _ -> continuation.resume(true) }
++            .setNegativeButton(android.R.string.cancel) { _, _ -> continuation.resume(false) }
++            .setOnCancelListener { continuation.resume(false) }
++            .show()
++    }
++
+     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+         super.onActivityResult(requestCode, resultCode, data)
+         if (requestCode == REQUEST_CODE_GOOGLE_SIGN_IN) {
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/extensions.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/extensions.kt
+index 5626a6f7..c1ac485b 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/extensions.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/extensions.kt
+@@ -13,6 +13,7 @@ import android.database.Cursor
+ import android.net.Uri
+ import androidx.core.content.contentValuesOf
+ import androidx.core.net.toUri
++import com.android.volley.DefaultRetryPolicy
+ import com.android.volley.NetworkResponse
+ import com.android.volley.Request
+ import com.android.volley.RequestQueue
+@@ -57,6 +58,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
+ 
+ const val SERVICE_GAMES_LITE = "oauth2:https://www.googleapis.com/auth/games_lite"
+ 
++// Some Games API requests (e.g. a page of leaderboard scores) take several seconds; with Volley's default timeout of
++// 2.5 s every such request timed out once and was sent again.
++private const val GAMES_REQUEST_TIMEOUT_MS = 10000
++
+ const val ACTION_START_1P = "com.google.android.play.games.service.START_1P"
+ const val ACTION_VIEW_LEADERBOARDS = "com.google.android.gms.games.VIEW_LEADERBOARDS"
+ const val ACTION_VIEW_LEADERBOARDS_SCORES = "com.google.android.gms.games.VIEW_LEADERBOARD_SCORES"
+@@ -217,7 +222,7 @@ suspend fun requestGamesInfo(
+         override fun getHeaders(): Map<String, String> = hashMapOf<String, String>().apply {
+             put("Authorization", "OAuth $oauthToken")
+         }
+-    })
++    }.setRetryPolicy(DefaultRetryPolicy(GAMES_REQUEST_TIMEOUT_MS, 1, 1f)))
+ }
+ 
+ suspend fun registerForGames(context: Context, account: Account) {
+@@ -252,12 +257,15 @@ suspend fun registerForGames(context: Context, account: Account) {
+     }
+ }
+ 
++class PlayerNotFoundException(val account: Account) : Exception("No Play Games profile for ${account.name}")
++
+ suspend fun performGamesSignIn(
+     context: Context,
+     packageName: String,
+     account: Account,
+     permitted: Boolean = false,
+     scopes: List<Scope> = emptyList(),
++    allowCreatePlayer: Boolean = GameProfileSettings.getAllowCreatePlayer(context),
+     queue: RequestQueue = singleInstanceOf { Volley.newRequestQueue(context.applicationContext) }
+ ): Boolean {
+     val realScopes = scopes.realScopes
+@@ -275,21 +283,31 @@ suspend fun performGamesSignIn(
+         authManager.putDynamicFiled(CONSENT_RESULT, consentResult)
+         authResponse = withContext(Dispatchers.IO) { authManager.requestAuthWithBackgroundResolution(true) }
+     }
+-    if (authResponse.auth == null) return false
++    var auth = authResponse.auth ?: return false
+     if (authResponse.issueAdvice != "stored" || GamesConfigurationService.getPlayer(context, account) == null) {
+         val result = try {
+-            fetchSelfPlayer(context, authResponse.auth, queue)
++            try {
++                fetchSelfPlayer(context, auth, queue)
++            } catch (e: VolleyError) {
++                if (e.networkResponse?.statusCode != 401) throw e
++                // The cached token was revoked, for example after the Play Games profile was deleted.
++                withContext(Dispatchers.IO) { authManager.invalidateAuthToken(auth) }
++                auth = withContext(Dispatchers.IO) { authManager.requestAuthWithBackgroundResolution(true) }.auth ?: return false
++                fetchSelfPlayer(context, auth, queue)
++            }
+         } catch (e: Exception) {
+             if (e is VolleyError) {
+                 val statusCode = e.networkResponse?.statusCode
+                 when (statusCode) {
+                     404 -> {
++                        if (!allowCreatePlayer) {
++                            // Forget a profile cached before it was deleted, so the next sign-in checks again.
++                            GamesConfigurationService.setPlayer(context, account, null)
++                            throw PlayerNotFoundException(account)
++                        }
+                         try {
+-                            if (!GameProfileSettings.getAllowCreatePlayer(context)) {
+-                                return false
+-                            }
+                             registerForGames(context, account)
+-                            fetchSelfPlayer(context, authResponse.auth, queue)
++                            fetchSelfPlayer(context, auth, queue)
+                         } catch (e : Exception){
+                             requestGameToken(context, account, scopes, authManager.isPermitted)?.let {
+                                 try {
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardDataHolders.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardDataHolders.kt
+new file mode 100644
+index 00000000..77345ed4
+--- /dev/null
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardDataHolders.kt
+@@ -0,0 +1,188 @@
++/*
++ * SPDX-FileCopyrightText: 2026 microG Project Team
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.microg.gms.games.leaderboards
++
++import android.content.ContentValues
++import android.os.Bundle
++import com.google.android.gms.common.data.DataHolder
++import com.google.android.gms.games.GameColumns
++import com.google.android.gms.games.PlayerColumns
++import com.google.android.gms.games.leaderboard.LeaderboardColumns
++import com.google.android.gms.games.leaderboard.LeaderboardScoreColumns
++import org.microg.gms.games.toContentValues
++
++// Constants of the client library (LeaderboardVariant, Leaderboard, LeaderboardsClient)
++const val TIME_SPAN_DAILY = 0
++const val TIME_SPAN_WEEKLY = 1
++const val TIME_SPAN_ALL_TIME = 2
++const val COLLECTION_PUBLIC = 0
++const val COLLECTION_FRIENDS = 3
++const val PAGE_DIRECTION_PREV = 1
++private const val SCORE_ORDER_SMALLER_IS_BETTER = 0
++private const val SCORE_ORDER_LARGER_IS_BETTER = 1
++
++// The scores header is handed back by the client in loadMoreScores()
++private const val HEADER_LEADERBOARD_ID = "leaderboard_id"
++private const val HEADER_TIME_SPAN = "time_span"
++private const val HEADER_COLLECTION = "collection"
++private const val HEADER_PLAYER_CENTERED = "player_centered"
++private const val HEADER_NEXT_PAGE_TOKEN = "next_page_token"
++private const val HEADER_PREV_PAGE_TOKEN = "prev_page_token"
++
++fun Int.toScoreTimeSpan() = when (this) {
++    TIME_SPAN_DAILY -> ScoreTimeSpan.DAILY
++    TIME_SPAN_WEEKLY -> ScoreTimeSpan.WEEKLY
++    else -> ScoreTimeSpan.ALL_TIME
++}
++
++fun Int.toIncludeRankType() = if (this == COLLECTION_PUBLIC) IncludeRankType.PUBLIC else IncludeRankType.FRIENDS
++
++data class LeaderboardScoresRequest(
++    val leaderboardId: String,
++    val timeSpan: Int,
++    val collection: Int,
++    val playerCentered: Boolean,
++    val pageToken: String? = null
++)
++
++/**
++ * Scores loaded so far for one leaderboard variant. Like Play Games, further pages are added to the previous ones,
++ * clients (e.g. Slay the Spire) index into the combined result.
++ */
++class LoadedLeaderboardScores(val request: LeaderboardScoresRequest) {
++    val entries = mutableListOf<LeaderboardEntry>()
++    var nextPageToken: String? = null
++        private set
++    var prevPageToken: String? = null
++        private set
++
++    fun add(response: ListLeaderboardScoresResponse, pageDirection: Int?) {
++        when (pageDirection) {
++            null -> {
++                entries.clear()
++                entries.addAll(response.items)
++                nextPageToken = response.nextPageToken
++                prevPageToken = response.prevPageToken
++            }
++            PAGE_DIRECTION_PREV -> {
++                entries.addAll(0, response.items)
++                prevPageToken = response.prevPageToken
++            }
++            else -> {
++                entries.addAll(response.items)
++                nextPageToken = response.nextPageToken
++            }
++        }
++    }
++
++    fun toHeader() = Bundle().apply {
++        putString(HEADER_LEADERBOARD_ID, request.leaderboardId)
++        putInt(HEADER_TIME_SPAN, request.timeSpan)
++        putInt(HEADER_COLLECTION, request.collection)
++        putBoolean(HEADER_PLAYER_CENTERED, request.playerCentered)
++        putString(HEADER_NEXT_PAGE_TOKEN, nextPageToken)
++        putString(HEADER_PREV_PAGE_TOKEN, prevPageToken)
++    }
++}
++
++fun Bundle.toLeaderboardScoresRequest(): LeaderboardScoresRequest? {
++    val leaderboardId = getString(HEADER_LEADERBOARD_ID) ?: return null
++    return LeaderboardScoresRequest(leaderboardId, getInt(HEADER_TIME_SPAN), getInt(HEADER_COLLECTION), getBoolean(HEADER_PLAYER_CENTERED))
++}
++
++fun Bundle.getPageToken(pageDirection: Int): String? =
++    getString(if (pageDirection == PAGE_DIRECTION_PREV) HEADER_PREV_PAGE_TOKEN else HEADER_NEXT_PAGE_TOKEN)
++
++/**
++ * Leaderboard metadata with a single variant, the one that was requested.
++ */
++fun buildLeaderboardDataHolder(
++    request: LeaderboardScoresRequest,
++    definition: LeaderboardDefinition?,
++    response: ListLeaderboardScoresResponse?,
++    loaded: LoadedLeaderboardScores? = null
++): DataHolder {
++    val columns = (GameColumns.CURRENT_GAME_COLUMNS + LeaderboardColumns.CURRENT_LEADERBOARD_COLUMNS).toTypedArray()
++    val playerScore = response?.playerScore
++    val row = ContentValues().apply {
++        put(LeaderboardColumns.EXTERNAL_LEADERBOARD_ID, request.leaderboardId)
++        put(LeaderboardColumns.NAME, definition?.name)
++        put(LeaderboardColumns.BOARD_ICON_IMAGE_URI, definition?.iconUrl)
++        put(LeaderboardColumns.BOARD_ICON_IMAGE_URL, definition?.iconUrl)
++        put(
++            LeaderboardColumns.SCORE_ORDER,
++            if (definition?.order == "SMALLER_IS_BETTER") SCORE_ORDER_SMALLER_IS_BETTER else SCORE_ORDER_LARGER_IS_BETTER
++        )
++        put(LeaderboardColumns.TIMESPAN, request.timeSpan)
++        put(LeaderboardColumns.COLLECTION, request.collection)
++        response?.numScores?.toLongOrNull()?.let { put(LeaderboardColumns.TOTAL_SCORES, it) }
++        playerScore?.scoreValue?.toLongOrNull()?.let { put(LeaderboardColumns.PLAYER_RAW_SCORE, it) }
++        playerScore?.formattedScore?.let { put(LeaderboardColumns.PLAYER_DISPLAY_SCORE, it) }
++        playerScore?.scoreRank?.toLongOrNull()?.let { put(LeaderboardColumns.PLAYER_RANK, it) }
++        playerScore?.formattedScoreRank?.let { put(LeaderboardColumns.PLAYER_DISPLAY_RANK, it) }
++        playerScore?.scoreTag?.takeIf { it.isNotEmpty() }?.let { put(LeaderboardColumns.PLAYER_SCORE_TAG, it) }
++        if (request.playerCentered) {
++            put(LeaderboardColumns.WINDOW_PAGE_TOKEN_PREV, loaded?.prevPageToken ?: response?.prevPageToken)
++            put(LeaderboardColumns.WINDOW_PAGE_TOKEN_NEXT, loaded?.nextPageToken ?: response?.nextPageToken)
++        } else {
++            put(LeaderboardColumns.TOP_PAGE_TOKEN_NEXT, loaded?.nextPageToken ?: response?.nextPageToken)
++        }
++    }
++    return DataHolder.builder(columns).withRow(row).build(0)
++}
++
++fun buildLeaderboardScoresDataHolder(entries: List<LeaderboardEntry>, statusCode: Int, header: Bundle? = null): DataHolder {
++    val columns = (PlayerColumns.CURRENT_PLAYER_COLUMNS + LeaderboardScoreColumns.CURRENT_SCORE_COLUMNS).toTypedArray()
++    val builder = DataHolder.builder(columns)
++    for (entry in entries) {
++        val row = entry.player?.toContentValues() ?: ContentValues()
++        row.put(LeaderboardScoreColumns.RANK, entry.scoreRank?.toLongOrNull() ?: -1L)
++        row.put(LeaderboardScoreColumns.DISPLAY_RANK, entry.formattedScoreRank)
++        row.put(LeaderboardScoreColumns.RAW_SCORE, entry.scoreValue?.toLongOrNull() ?: 0L)
++        row.put(LeaderboardScoreColumns.DISPLAY_SCORE, entry.formattedScore)
++        row.put(LeaderboardScoreColumns.ACHIEVED_TIMESTAMP, entry.writeTimestampMillis?.toLongOrNull() ?: 0L)
++        entry.scoreTag?.takeIf { it.isNotEmpty() }?.let { row.put(LeaderboardScoreColumns.SCORE_TAG, it) }
++        row.put(LeaderboardScoreColumns.DEFAULT_DISPLAY_NAME, entry.player?.displayName)
++        row.put(LeaderboardScoreColumns.DEFAULT_DISPLAY_IMAGE_URI, entry.player?.iconImageUrl)
++        row.put(LeaderboardScoreColumns.DEFAULT_DISPLAY_IMAGE_URL, entry.player?.iconImageUrl)
++        builder.withRow(row)
++    }
++    return builder.build(statusCode, header)
++}
++
++/**
++ * Result of a score submission, one row per time span, as read by the client's ScoreSubmissionData.
++ */
++fun buildScoreSubmissionDataHolder(
++    leaderboardId: String, playerId: String?, score: Long, scoreTag: String?, response: SubmitLeaderboardScoreResponse
++): DataHolder {
++    val columns = arrayOf("leaderboardId", "playerId", "timeSpan", "hasResult", "rawScore", "formattedScore", "newBest", "scoreTag")
++    val builder = DataHolder.builder(columns)
++    for (timeSpan in listOf(TIME_SPAN_DAILY, TIME_SPAN_WEEKLY, TIME_SPAN_ALL_TIME)) {
++        val name = timeSpan.toScoreTimeSpan().name
++        val row = ContentValues().apply {
++            put("leaderboardId", leaderboardId)
++            put("playerId", playerId)
++            put("timeSpan", timeSpan)
++        }
++        val unbeaten = response.unbeatenScores?.firstOrNull { it.timeSpan == name }
++        if (response.beatenScoreTimeSpans?.contains(name) == true) {
++            row.put("hasResult", true)
++            row.put("rawScore", score)
++            row.put("formattedScore", response.formattedScore)
++            row.put("newBest", true)
++            row.put("scoreTag", scoreTag)
++        } else if (unbeaten != null) {
++            row.put("hasResult", true)
++            row.put("rawScore", unbeaten.score?.toLongOrNull() ?: 0L)
++            row.put("formattedScore", unbeaten.formattedScore)
++            row.put("newBest", false)
++            row.put("scoreTag", unbeaten.scoreTag?.takeIf { it.isNotEmpty() })
++        }
++        builder.withRow(row)
++    }
++    return builder.build(0)
++}
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardResponseKt.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardResponseKt.kt
+index 07799cfe..047c899a 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardResponseKt.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardResponseKt.kt
+@@ -218,11 +218,11 @@ fun JSONArray.toPlayerScore(): List<PlayerScore> {
+ 
+ fun JSONObject.toListLeaderboardScoresResponse() = ListLeaderboardScoresResponse(
+     optString("kind"),
+-    optString("nextPageToken"),
+-    optString("prevPageToken"),
++    optString("nextPageToken").takeIf { it.isNotEmpty() },
++    optString("prevPageToken").takeIf { it.isNotEmpty() },
+     optString("numScores"),
+     optJSONObject("playerScore")?.toLeaderboardEntry(),
+-    getJSONArray("items").toLeaderboardEntryList(),
++    optJSONArray("items")?.toLeaderboardEntryList() ?: arrayListOf(),
+ )
+ 
+ fun JSONArray.toLeaderboardEntryList(): ArrayList<LeaderboardEntry> {
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardsApiClient.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardsApiClient.kt
+index 2858ad9a..f36d6f77 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardsApiClient.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/leaderboards/LeaderboardsApiClient.kt
+@@ -9,7 +9,6 @@ import android.content.Context
+ import com.android.volley.Request
+ import org.microg.gms.games.requestGamesInfo
+ import java.util.Locale
+-import java.util.UUID
+ 
+ /**
+  * https://developers.google.com/games/services/web/api/rest#rest-resource:-leaderboards
+@@ -62,14 +61,23 @@ object LeaderboardsApiClient {
+      * Lists the scores in a leaderboard, starting from the top.
+      */
+     suspend fun requestLeaderboardScoresById(
+-        mContext: Context, oauthToken: String, leaderboardId: String, pageToken: String? = null
++        mContext: Context,
++        oauthToken: String,
++        leaderboardId: String,
++        pageToken: String? = null,
++        collection: IncludeRankType = IncludeRankType.PUBLIC,
++        timeSpan: ScoreTimeSpan = ScoreTimeSpan.ALL_TIME,
++        maxResults: Int? = null
+     ) = requestGamesInfo(mContext,
+         Request.Method.GET,
+         oauthToken,
+-        "https://games.googleapis.com/games/v1/leaderboards/$leaderboardId/scores/${IncludeRankType.PUBLIC}",
++        "https://games.googleapis.com/games/v1/leaderboards/$leaderboardId/scores/$collection",
+         HashMap<String, String>().apply {
+             put("language", Locale.getDefault().language)
+-            put("timeSpan", ScoreTimeSpan.ALL_TIME.toString())
++            put("timeSpan", timeSpan.toString())
++            if (maxResults != null) {
++                put("maxResults", maxResults.toString())
++            }
+             if (pageToken != null) {
+                 put("pageToken", pageToken)
+             }
+@@ -79,7 +87,13 @@ object LeaderboardsApiClient {
+      * Lists the scores in a leaderboard around (and including) a player's score.
+      */
+     suspend fun requestLeaderboardScoresListWindowById(
+-        mContext: Context, oauthToken: String, leaderboardId: String, collection: IncludeRankType, timeSpan: ScoreTimeSpan, pageToken: String? = null
++        mContext: Context,
++        oauthToken: String,
++        leaderboardId: String,
++        collection: IncludeRankType,
++        timeSpan: ScoreTimeSpan,
++        pageToken: String? = null,
++        maxResults: Int? = null
+     ) = requestGamesInfo(mContext,
+         Request.Method.GET,
+         oauthToken,
+@@ -88,6 +102,9 @@ object LeaderboardsApiClient {
+             put("language", Locale.getDefault().language)
+             put("timeSpan", timeSpan.toString())
+             put("returnTopIfAbsent", "true")
++            if (maxResults != null) {
++                put("maxResults", maxResults.toString())
++            }
+             if (pageToken != null) {
+                 put("pageToken", pageToken)
+             }
+@@ -96,7 +113,7 @@ object LeaderboardsApiClient {
+     /**
+      * Submits a score to the specified leaderboard.
+      */
+-    suspend fun submitLeaderboardScores(mContext: Context, oauthToken: String, leaderboardId: String, score: String) = requestGamesInfo(
++    suspend fun submitLeaderboardScores(mContext: Context, oauthToken: String, leaderboardId: String, score: String, scoreTag: String? = null) = requestGamesInfo(
+         mContext,
+         Request.Method.POST,
+         oauthToken,
+@@ -104,7 +121,9 @@ object LeaderboardsApiClient {
+         HashMap<String, String>().apply {
+             put("language", Locale.getDefault().language)
+             put("score", score)
+-            put("scoreTag", UUID.fromString(leaderboardId + score).toString())
++            if (scoreTag != null) {
++                put("scoreTag", scoreTag)
++            }
+         }).toSubmitLeaderboardScoreResponse()
+ 
+     /**
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotResponseKt.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotResponseKt.kt
+index 52a90b7d..08c9e246 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotResponseKt.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotResponseKt.kt
+@@ -8,6 +8,8 @@ package org.microg.gms.games.snapshot
+ import org.json.JSONArray
+ import org.json.JSONObject
+ import org.microg.gms.games.GameSnapshot
++import org.microg.gms.games.SnapshotMetadata
++import org.microg.gms.games.SnapshotTimeInfo
+ 
+ data class SnapshotsResponse(
+     val kind: String?, val nextPageToken: String?, val items: List<Snapshot>?
+@@ -95,16 +97,33 @@ fun JSONObject.toSnapshotImage() = SnapshotImage(
+     optString("kind")
+ )
+ 
+-fun GameSnapshot.toSnapshot() = Snapshot(
+-    metadata?.snapshot?.snapshotId,
+-    metadata?.snapshotName,
+-    metadata?.snapshot?.content?.description,
+-    metadata?.snapshot?.content?.snapshotTimeInfo?.timestamp?.toString(),
+-    SnapshotImage(
+-        metadata?.snapshot?.coverImage?.width,
+-        metadata?.snapshot?.coverImage?.height,
+-        metadata?.snapshot?.coverImage?.mimeType,
+-        metadata?.snapshot?.coverImage?.imageUrl,
+-        null
++fun SnapshotTimeInfo.toMillis() = (timestamp ?: 0L) * 1000 + (playedTime ?: 0) / 1000000
++
++/**
++ * The head revision and any unresolved conflicting revisions, most recently modified one wins.
++ */
++fun SnapshotMetadata.mostRecentSnapshot() = (listOfNotNull(snapshot) + snapshots)
++    .maxByOrNull { it.content?.snapshotTimeInfo?.toMillis() ?: 0L }
++
++fun GameSnapshot.toSnapshot(): Snapshot {
++    val snapshot = metadata?.mostRecentSnapshot()
++    return Snapshot(
++        id = metadata?.snapshot?.snapshotId ?: snapshot?.snapshotId,
++        driveId = null,
++        kind = null,
++        type = null,
++        title = metadata?.snapshotName,
++        description = snapshot?.content?.description,
++        lastModifiedMillis = snapshot?.content?.snapshotTimeInfo?.toMillis()?.toString(),
++        durationMillis = snapshot?.content?.duration?.toString(),
++        coverImage = SnapshotImage(
++            snapshot?.coverImage?.width,
++            snapshot?.coverImage?.height,
++            snapshot?.coverImage?.mimeType,
++            snapshot?.coverImage?.imageUrl,
++            null
++        ),
++        uniqueName = metadata?.snapshotName,
++        progressValue = snapshot?.content?.progressValue?.toString(),
+     )
+-)
+\ No newline at end of file
++}
+\ No newline at end of file
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsApiClient.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsApiClient.kt
+index ed9ed387..b2768bcf 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsApiClient.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsApiClient.kt
+@@ -23,6 +23,7 @@ import okhttp3.OkHttpClient
+ import org.json.JSONObject
+ import org.microg.gms.checkin.LastCheckinInfo
+ import org.microg.gms.games.CommitSnapshotRevisionRequest
++import org.microg.gms.games.CommitSnapshotRevisionResponse
+ import org.microg.gms.games.DeleteSnapshotInfo
+ import org.microg.gms.games.EmptyResult
+ import org.microg.gms.games.GetSnapshotRequest
+@@ -193,7 +194,7 @@ object SnapshotsApiClient {
+     }
+ 
+     suspend fun commitSnapshotRevision(context: Context, oauthToken: String,
+-                                       commitSnapshotRevisionRequest: CommitSnapshotRevisionRequest): EmptyResult {
++                                       commitSnapshotRevisionRequest: CommitSnapshotRevisionRequest): CommitSnapshotRevisionResponse {
+         val snapshotClient = getGrpcClient(context, oauthToken)
+         return withContext(Dispatchers.IO) { snapshotClient.CommitSnapshotRevision().execute(commitSnapshotRevisionRequest) }
+     }
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsDataClient.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsDataClient.kt
+index 5b3f0179..01e4f674 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsDataClient.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/snapshot/SnapshotsDataClient.kt
+@@ -40,7 +40,9 @@ class SnapshotsDataClient(val context: Context) {
+ 
+     suspend fun loadSnapshotData(oauthToken: String) = withContext(Dispatchers.IO) {
+         val snapshots = arrayListOf<Snapshot>()
+-        val snapshotsResponse = runCatching { SnapshotsApiClient.requestSnapshotList(context, oauthToken) }.getOrNull()
++        val snapshotsResponse = runCatching { SnapshotsApiClient.requestSnapshotList(context, oauthToken) }
++            .onFailure { Log.w(TAG, "requestSnapshotList failed", it) }
++            .getOrNull()
+         snapshotsResponse?.gameSnapshot?.forEach {
+             snapshots.add(it.toSnapshot())
+         }
+@@ -52,36 +54,49 @@ class SnapshotsDataClient(val context: Context) {
+     }
+ 
+     suspend fun getDataFromDrive(oauthToken: String, url: String) = withContext(Dispatchers.IO) {
+-        runCatching { SnapshotsApiClient.getDataFromDrive(oauthToken, url, requestQueue) }.getOrNull()
++        runCatching { SnapshotsApiClient.getDataFromDrive(oauthToken, url, requestQueue) }
++            .onFailure { Log.w(TAG, "getDataFromDrive failed", it) }
++            .getOrNull()
+     }
+ 
+     private suspend fun getRealUploadUrl(oauthToken: String, url: String) = withContext(Dispatchers.IO) {
+-        runCatching { SnapshotsApiClient.getRealUploadUrl(oauthToken, url, requestQueue) }.getOrNull()
++        runCatching { SnapshotsApiClient.getRealUploadUrl(oauthToken, url, requestQueue) }
++            .onFailure { Log.w(TAG, "getRealUploadUrl failed", it) }
++            .getOrNull()
+     }
+ 
+     suspend fun resolveSnapshotHead(oauthToken: String, resolveSnapshotHeadRequest: ResolveSnapshotHeadRequest) = withContext(Dispatchers.IO) {
+-        runCatching { SnapshotsApiClient.resolveSnapshotHead(context, oauthToken, resolveSnapshotHeadRequest) }.getOrNull()
++        runCatching { SnapshotsApiClient.resolveSnapshotHead(context, oauthToken, resolveSnapshotHeadRequest) }
++            .onFailure { Log.w(TAG, "resolveSnapshotHead failed", it) }
++            .getOrNull()
+     }
+ 
+     private suspend fun prepareSnapshotRevision(oauthToken: String, prepareSnapshotRevisionRequest: PrepareSnapshotRevisionRequest) =
+         withContext(Dispatchers.IO) {
+-            runCatching { SnapshotsApiClient.prepareSnapshotRevision(context, oauthToken, prepareSnapshotRevisionRequest) }.getOrNull()
++            runCatching { SnapshotsApiClient.prepareSnapshotRevision(context, oauthToken, prepareSnapshotRevisionRequest) }
++                .onFailure { Log.w(TAG, "prepareSnapshotRevision failed", it) }
++                .getOrNull()
+         }
+ 
+     private suspend fun commitSnapshotRevision(oauthToken: String, commitSnapshotRevisionRequest: CommitSnapshotRevisionRequest) = withContext(Dispatchers.IO) {
+-        runCatching { SnapshotsApiClient.commitSnapshotRevision(context, oauthToken, commitSnapshotRevisionRequest) }.getOrNull()
++        runCatching { SnapshotsApiClient.commitSnapshotRevision(context, oauthToken, commitSnapshotRevisionRequest) }
++            .onFailure { Log.w(TAG, "commitSnapshotRevision failed", it) }
++            .getOrNull()
+     }
+ 
+     suspend fun deleteSnapshotData(oauthToken: String, snapshot: Snapshot) = withContext(Dispatchers.IO) {
+-        runCatching { SnapshotsApiClient.deleteSnapshot(context, oauthToken, snapshot) }.getOrNull()
++        runCatching { SnapshotsApiClient.deleteSnapshot(context, oauthToken, snapshot) }
++            .onFailure { Log.w(TAG, "deleteSnapshot failed", it) }
++            .getOrNull()
+     }
+ 
+     suspend fun commitSnapshot(
+-        oauthToken: String, snapshotTitle: String?, change: SnapshotMetadataChangeEntity, contents: Contents, maxCoverImageSize: Int
++        oauthToken: String, snapshotTitle: String?, baseSnapshotId: String?, resolvedSnapshotIds: List<String>,
++        change: SnapshotMetadataChangeEntity, contents: Contents, maxCoverImageSize: Int
+     ) = withContext(Dispatchers.IO) {
+         runCatching {
+             if (TextUtils.isEmpty(snapshotTitle)) {
+-                return@runCatching false
++                return@runCatching null
+             }
+ 
+             //Get data upload link
+@@ -93,7 +108,7 @@ class SnapshotsDataClient(val context: Context) {
+                 val snapshotDataUploadTempUrl = ret.uploadLinkInfos.firstOrNull { it.id == SNAPSHOT_UPLOAD_LINK_DATA }?.url
+                 if (snapshotDataUploadTempUrl == null) {
+                     Log.w(TAG, "commitSnapshot data upload temp url is null")
+-                    return@runCatching false
++                    return@runCatching null
+                 }
+ 
+                 val deferredGetImageRealUploadUrl = async {
+@@ -135,19 +150,32 @@ class SnapshotsDataClient(val context: Context) {
+                     val (imageWidth, imageHeight, snapShotImageResourceId: String?) = deferredUploadSnapshotImage.await()
+                     val snapshotDataResourceId = deferredUploadSnapshotData.await()
+                     if (snapshotDataResourceId != null) {
+-                        commitSnapshotRevision(
+-                            oauthToken, createCommitSnapshotRequest(
+-                                change, snapshotDataResourceId, snapShotImageResourceId, imageWidth, imageHeight, snapshotTitle
+-                            )
++                        val request = createCommitSnapshotRequest(
++                            change, snapshotDataResourceId, snapShotImageResourceId, imageWidth, imageHeight, snapshotTitle,
++                            getSnapshotTimeInfo(), baseSnapshotId, resolvedSnapshotIds
+                         )
++                        commitSnapshotRevision(oauthToken, request)?.let { response ->
++                            response.snapshotMetadata?.snapshot ?: request.snapshot?.let { base ->
++                                org.microg.gms.games.Snapshot.Builder().apply {
++                                    snapshotId = response.snapshotId ?: base.snapshotId
++                                    content = base.content
++                                    snapshotContentInfo = base.snapshotContentInfo
++                                    coverImage = base.coverImage
++                                }.build()
++                            }
++                        }
+                     } else {
+-                        return@async false
++                        null
+                     }
+                 }
+-                deferredCommit.await()
+-                return@runCatching true
++                val committedSnapshot = deferredCommit.await()
++                if (committedSnapshot == null) {
++                    Log.w(TAG, "commitSnapshot: commit failed")
++                    return@runCatching null
++                }
++                return@runCatching committedSnapshot
+             } else {
+-                return@runCatching false
++                return@runCatching null
+             }
+         }.getOrNull()
+     }
+@@ -178,16 +206,18 @@ class SnapshotsDataClient(val context: Context) {
+         snapShotImageResourceId: String?,
+         imageWidth: Int,
+         imageHeight: Int,
+-        snapshotTitle: String
++        snapshotTitle: String,
++        snapshotTimeInfo: SnapshotTimeInfo,
++        baseSnapshotId: String?,
++        resolvedSnapshotIds: List<String>
+     ): CommitSnapshotRevisionRequest {
+         Log.d(TAG, "createCommitSnapshotRequest: ")
+-        val snapshotTimeInfo = getSnapshotTimeInfo()
+         val snapshotContent = SnapshotContent.Builder().apply {
+             description = change.description
+             this.snapshotTimeInfo = snapshotTimeInfo
+             progressValue = change.progressValue ?: -1
+             this.deviceName = Build.DEVICE
+-            duration = change.progressValue ?: -1
++            duration = change.playedTimeMillis ?: -1
+         }.build()
+         val snapshotContentInfo = SnapshotContentInfo.Builder().apply {
+             token = snapshotDataResourceId
+@@ -215,6 +245,8 @@ class SnapshotsDataClient(val context: Context) {
+             this.snapshot = snapshotBuilder.build()
+             this.randomUUID = UUID.randomUUID().toString()
+             this.unknownFileInt7 = 3
++            this.unknownFileString2 = baseSnapshotId
++            this.unknownFileString4 = resolvedSnapshotIds
+         }.build()
+         return commitSnapshotRevisionRequest
+     }
+diff --git a/play-services-core/src/main/kotlin/org/microg/gms/games/ui/GameDeletePlayAccountFragment.kt b/play-services-core/src/main/kotlin/org/microg/gms/games/ui/GameDeletePlayAccountFragment.kt
+index d63e6d2b..2eb33993 100644
+--- a/play-services-core/src/main/kotlin/org/microg/gms/games/ui/GameDeletePlayAccountFragment.kt
++++ b/play-services-core/src/main/kotlin/org/microg/gms/games/ui/GameDeletePlayAccountFragment.kt
+@@ -40,7 +40,6 @@ import java.lang.RuntimeException
+ import android.os.Build.VERSION.SDK_INT
+ import androidx.recyclerview.widget.LinearLayoutManager
+ import org.microg.gms.games.DeleteApplicationDataRequest
+-import org.microg.gms.games.GAMES_PACKAGE_NAME
+ import org.microg.gms.games.fetchAllSelfPlayers
+ import java.util.Locale
+ 
+@@ -187,11 +186,8 @@ class GameDeletePlayAccountFragment : Fragment() {
+                     val authToken = requestGameToken(requireContext(), account, scopes) ?: throw RuntimeException("authToken is null")
+                     getPlayersFirstPartyClient(requireContext(), authToken).DeletePlayerFirstParty().execute(DeletePlayerRequest())
+                 }
+-                val defaultAccount = GamesConfigurationService.getDefaultAccount(requireContext(), GAMES_PACKAGE_NAME)
+-                if (account.name == defaultAccount?.name) {
+-                    GamesConfigurationService.setDefaultAccount(requireContext(), GAMES_PACKAGE_NAME, null)
+-                }
+-                GamesConfigurationService.setPlayer(requireContext(), account, null)
++                // Also forget the account for every game, so none of them signs in to the deleted profile again.
++                GamesConfigurationService.forgetAccount(requireContext(), account)
+                 isDeleteRefreshState = true
+                 initPlayers()
+                 loadIndividualGames()
+diff --git a/play-services-core/src/main/res/values/strings.xml b/play-services-core/src/main/res/values/strings.xml
+index c61bfdb8..d41c7127 100644
+--- a/play-services-core/src/main/res/values/strings.xml
++++ b/play-services-core/src/main/res/values/strings.xml
+@@ -103,6 +103,9 @@ Please set up a password, PIN, or pattern lock screen."</string>
+     <string name="games_title">Google Play Games</string>
+     <string name="games_info_title"><xliff:g example="F-Droid">%1$s</xliff:g> would like to use Play Games</string>
+     <string name="games_info_content">To use Play Games it is required to install the Google Play Games app. The application might continue without Play Games, but it is possible that it will behave unexpectedly.</string>
++    <string name="games_create_player_title">Create a Play Games profile?</string>
++    <string name="games_create_player_message"><xliff:g example="Scrabble GO">%1$s</xliff:g> needs a Google Play Games profile to sign you in. <xliff:g example="user@gmail.com">%2$s</xliff:g> doesn\'t have one yet. Create one now?</string>
++    <string name="games_create_player_confirm">Create profile</string>
+ 
+     <string name="pick_place_title">Pick a place</string>
+     <string name="pick_place_desc">Place picker is not yet available.</string>
+diff --git a/play-services-games/src/main/aidl/com/google/android/gms/games/internal/IGamesCallbacks.aidl b/play-services-games/src/main/aidl/com/google/android/gms/games/internal/IGamesCallbacks.aidl
+index 5cd0b369..c0686151 100644
+--- a/play-services-games/src/main/aidl/com/google/android/gms/games/internal/IGamesCallbacks.aidl
++++ b/play-services-games/src/main/aidl/com/google/android/gms/games/internal/IGamesCallbacks.aidl
+@@ -46,6 +46,7 @@ interface IGamesCallbacks {
+   /* @deprecated */ void onGameMuteStatusLoaded(in DataHolder data) = 5037;
+   /* @deprecated */ void onContactSettingsLoaded(in DataHolder data) = 5038;
+   /* @deprecated */ void onContactSettingsUpdated(int statusCode) = 5039;
++  void onSnapshotsLoaded(in DataHolder data) = 12000;
+   void onResolveSnapshotHead(in DataHolder data, in Contents contents) = 12003;
+   void commitSnapshotResult(in DataHolder data) = 12004;
+   void onServerAuthCode(in Status status, String serverAuthCode) = 25002;
+diff --git a/play-services-games/src/main/java/com/google/android/gms/games/leaderboard/LeaderboardColumns.java b/play-services-games/src/main/java/com/google/android/gms/games/leaderboard/LeaderboardColumns.java
+new file mode 100644
+index 00000000..86db158a
+--- /dev/null
++++ b/play-services-games/src/main/java/com/google/android/gms/games/leaderboard/LeaderboardColumns.java
+@@ -0,0 +1,41 @@
++/*
++ * SPDX-FileCopyrightText: 2026 microG Project Team
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.google.android.gms.games.leaderboard;
++
++import org.microg.gms.common.Hide;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++/**
++ * Columns of a leaderboard {@link com.google.android.gms.common.data.DataHolder}, one row per leaderboard variant.
++ */
++@Hide
++public class LeaderboardColumns {
++    public static final String EXTERNAL_LEADERBOARD_ID = "external_leaderboard_id";
++    public static final String NAME = "name";
++    public static final String BOARD_ICON_IMAGE_URI = "board_icon_image_uri";
++    public static final String BOARD_ICON_IMAGE_URL = "board_icon_image_url";
++    public static final String SCORE_ORDER = "score_order";
++
++    public static final String TIMESPAN = "timespan";
++    public static final String COLLECTION = "collection";
++    public static final String PLAYER_RAW_SCORE = "player_raw_score";
++    public static final String PLAYER_DISPLAY_SCORE = "player_display_score";
++    public static final String PLAYER_RANK = "player_rank";
++    public static final String PLAYER_DISPLAY_RANK = "player_display_rank";
++    public static final String PLAYER_SCORE_TAG = "player_score_tag";
++    public static final String TOTAL_SCORES = "total_scores";
++    public static final String TOP_PAGE_TOKEN_NEXT = "top_page_token_next";
++    public static final String WINDOW_PAGE_TOKEN_PREV = "window_page_token_prev";
++    public static final String WINDOW_PAGE_TOKEN_NEXT = "window_page_token_next";
++
++    public static final List<String> CURRENT_LEADERBOARD_COLUMNS = Collections.unmodifiableList(Arrays.asList(
++            EXTERNAL_LEADERBOARD_ID, NAME, BOARD_ICON_IMAGE_URI, BOARD_ICON_IMAGE_URL, SCORE_ORDER,
++            TIMESPAN, COLLECTION, PLAYER_RAW_SCORE, PLAYER_DISPLAY_SCORE, PLAYER_RANK, PLAYER_DISPLAY_RANK,
++            PLAYER_SCORE_TAG, TOTAL_SCORES, TOP_PAGE_TOKEN_NEXT, WINDOW_PAGE_TOKEN_PREV, WINDOW_PAGE_TOKEN_NEXT
++    ));
++}
+diff --git a/play-services-games/src/main/java/com/google/android/gms/games/leaderboard/LeaderboardScoreColumns.java b/play-services-games/src/main/java/com/google/android/gms/games/leaderboard/LeaderboardScoreColumns.java
+new file mode 100644
+index 00000000..63b5003f
+--- /dev/null
++++ b/play-services-games/src/main/java/com/google/android/gms/games/leaderboard/LeaderboardScoreColumns.java
+@@ -0,0 +1,33 @@
++/*
++ * SPDX-FileCopyrightText: 2026 microG Project Team
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.google.android.gms.games.leaderboard;
++
++import org.microg.gms.common.Hide;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++/**
++ * Columns of a leaderboard score {@link com.google.android.gms.common.data.DataHolder}, in addition to the player
++ * columns of the score holder.
++ */
++@Hide
++public class LeaderboardScoreColumns {
++    public static final String RANK = "rank";
++    public static final String DISPLAY_RANK = "display_rank";
++    public static final String RAW_SCORE = "raw_score";
++    public static final String DISPLAY_SCORE = "display_score";
++    public static final String ACHIEVED_TIMESTAMP = "achieved_timestamp";
++    public static final String SCORE_TAG = "score_tag";
++    public static final String DEFAULT_DISPLAY_NAME = "default_display_name";
++    public static final String DEFAULT_DISPLAY_IMAGE_URI = "default_display_image_uri";
++    public static final String DEFAULT_DISPLAY_IMAGE_URL = "default_display_image_url";
++
++    public static final List<String> CURRENT_SCORE_COLUMNS = Collections.unmodifiableList(Arrays.asList(
++            RANK, DISPLAY_RANK, RAW_SCORE, DISPLAY_SCORE, ACHIEVED_TIMESTAMP, SCORE_TAG, DEFAULT_DISPLAY_NAME,
++            DEFAULT_DISPLAY_IMAGE_URI, DEFAULT_DISPLAY_IMAGE_URL
++    ));
++}

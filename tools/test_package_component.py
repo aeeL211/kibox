@@ -81,10 +81,11 @@ def main() -> None:
             "name": "microG (Play Games)",
             "description": "Test component",
             "repo": "https://example.invalid/GmsCore.git",
-            "tag": "v0.3.19.252432",
+            "upstreamTag": "v0.3.19.252432",
+            "tag": "v0.3.20.252432",
             "commit": "0" * 40,
-            "versionCode": 252432038,
-            "versionName": "0.3.19.252432",
+            "versionCode": 252432040,
+            "versionName": "0.3.20.252432",
             "package": "com.google.android.gms",
             "license": "Apache-2.0",
             "licenseFiles": [
@@ -127,7 +128,7 @@ def main() -> None:
             "secret",
         ]
         subprocess.run(command, check=True)
-        package = out / "gms-252432038.kzip"
+        package = out / "gms-252432040.kzip"
         first = sha256(package.read_bytes())
         subprocess.run(command, check=True)
         assert sha256(package.read_bytes()) == first, "component package is not deterministic"
@@ -146,8 +147,8 @@ def main() -> None:
             assert names == expected, names
             manifest = json.loads(archive.read("component.json"))
             assert manifest["id"] == "gms"
-            assert manifest["versionCode"] == 252432038
-            assert manifest["versionName"] == "0.3.19.252432"
+            assert manifest["versionCode"] == 252432040
+            assert manifest["versionName"] == "0.3.20.252432"
             assert manifest["apks"] == [
                 {
                     "package": "com.google.android.gms",
@@ -155,6 +156,9 @@ def main() -> None:
                     "sha256": sha256(archive.read("apks/gmscore.apk")),
                 }
             ]
+            notice = archive.read("NOTICE").decode("utf-8")
+            assert "Upstream tag: v0.3.19.252432" in notice, notice
+            assert "Build tag: v0.3.20.252432" in notice, notice
             assert set(manifest["files"]) == expected - {"component.json"}
             for name, digest in manifest["files"].items():
                 assert sha256(archive.read(name)) == digest, name
@@ -205,7 +209,7 @@ def main() -> None:
         by_id = {entry["id"]: entry for entry in index["components"]}
         assert set(by_id) == {"gms", "other"}, by_id
         entry = by_id["gms"]
-        assert entry["url"].endswith("/packages/gms-252432038.kzip")
+        assert entry["url"].endswith("/packages/gms-252432040.kzip")
         assert entry["size"] == package.stat().st_size
         assert entry["sha256"] == first
         assert entry["notes"] == ["first note", "second note"]

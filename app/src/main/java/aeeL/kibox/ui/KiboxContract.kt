@@ -97,7 +97,8 @@ data class ComponentCard(
     val latestVersionName: String? = null,
     val updateAvailable: Boolean = false,
     val spaces: List<ComponentSpace>,
-    val notes: List<String> = emptyList() // caveats/warnings shown to user
+    val notes: List<String> = emptyList(), // caveats/warnings shown to user
+    val authSupported: Boolean = false   // offers Google login and account screens per space
 )
 
 data class ComponentSpace(
@@ -133,4 +134,6 @@ interface KiboxActions {
     fun updateComponent(id: String)
     fun installComponent(id: String, spaceId: Int)
     fun uninstallComponent(id: String, spaceId: Int)
+    fun loginComponent(id: String, spaceId: Int)
+    fun openComponentAccounts(id: String, spaceId: Int)
 }

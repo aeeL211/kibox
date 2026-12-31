@@ -11,24 +11,43 @@ The pin lives in `components/gms/pin.json` and is the single source of truth
 for the build workflow and packaging script:
 
 - Upstream: `https://github.com/microg/GmsCore.git`
-- Tag: `v0.3.19.252432`
+- Upstream tag: `v0.3.19.252432`
 - Commit: `998388eba3cc2e09deae4a5387c962e3fc6770e4`
-- Version: `0.3.19.252432` (`versionCode` `252432038`)
+- Build tag: `v0.3.20.252432`
+- Version: `0.3.20.252432` (`versionCode` `252432040`)
 - Package: `com.google.android.gms`
 - License: Apache-2.0, with `LICENSE` and `LICENSES/{Apache-2.0,CC-BY-4.0,CC0-1.0}.txt`
 
-microG computes its version from git tags. CI applies
-`components/gms/build.patch` on top of the pinned tag, commits the patch and
-re-points the tag at that commit so the version stays `0.3.19.252432` without
-a dirty or post-tag suffix.
+microG computes its version from the nearest `v*` git tag
+(`ourVersionMinor` comes from the tag and a tagged HEAD gets no post-tag
+suffix). CI therefore clones `upstreamTag`, verifies `commit`, applies
+`components/gms/build.patch` and `components/gms/playgames.patch`, commits the
+result and creates the build tag `tag` on that commit. The build log must
+report the `versionName`/`versionCode` from `pin.json`.
 
-The patch keeps the build small enough for the component budget:
+`build.patch` keeps the build small enough for the component budget:
 
 - Only the `arm64-v8a` ABI is built and packaged.
 - The ML Kit barcode/document scanner modules (OpenCV, CameraX) are removed,
   including their activities in the manifest and the core scanner screen.
 - Mapbox/vtm map rendering runtimes are not packaged.
 - `modules.nearby=false` disables the Nearby module.
+
+`playgames.patch` is the Kibox backport of open upstream microG Play Games
+fixes, applied on top of the same commit:
+
+- Create-profile flow when sign-in finds no Play Games profile (#4063),
+  instead of reporting success and looping in the game.
+- Re-check after a deleted profile: retry once with a fresh token after a 401,
+  and clear cached profile state when Google answers 404 (#4064).
+- Forget the account's cached player and per-game choices when a profile is
+  deleted (#4065).
+- Snapshots/cloud save: list snapshots, resolve the newest conflicting head,
+  commit with base and conflicting revision ids, and return snapshot metadata
+  (#3898).
+- Leaderboards: submit scores, load top/player-centered pages, load more
+  scores, and return score submission results (#4008), with a 10 s request
+  timeout for Games API calls.
 
 The workflow builds `:play-services-core:assembleMapboxDefaultRelease` with
 JDK 17, Android SDK 35 and build-tools 35.0.0, strips non-arm64 native
@@ -54,8 +73,8 @@ NOTICE                # upstream source, pin and modification summary
   "schema": 1,
   "id": "gms",
   "name": "microG (Play Games)",
-  "versionCode": 252432038,
-  "versionName": "0.3.19.252432",
+  "versionCode": 252432040,
+  "versionName": "0.3.20.252432",
   "minKiboxVersion": 1000,
   "apks": [
     {
@@ -82,15 +101,15 @@ The public index (`mods.json`) carries one entry per component:
   "id": "gms",
   "name": "microG (Play Games)",
   "description": "Layanan Google Play pengganti untuk login akun dan Play Games di dalam ruang.",
-  "versionCode": 252432038,
-  "versionName": "0.3.19.252432",
-  "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432038.kzip",
+  "versionCode": 252432040,
+  "versionName": "0.3.20.252432",
+  "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432040.kzip",
   "size": 23456789,
   "sha256": "<kzip sha256>",
   "minKiboxVersion": 1000,
   "notes": [
-    "Login Google dan Play Games lewat microG. Dukungan Play Games microG masih parsial.",
-    "Game yang belum punya data Play Games bisa gagal login (microg/GmsCore#3493); inisialisasi sekali dengan Play Games asli.",
+    "Login Google lewat microG. Dukungan Play Games microG masih parsial.",
+    "Build ini memuat patch Play Games Kibox: profil baru, cloud save (snapshot), leaderboard, dan pemulihan akun.",
     "ID dukungan (Support ID) belum tersinkron (microg/GmsCore#3492)."
   ]
 }
@@ -118,6 +137,14 @@ existing component entries untouched.
   `BlackBoxCore.installPackageAsUser(File, spaceId)`; uninstalling calls
   `uninstallPackageAsUser(packageName, spaceId)` so other spaces keep their
   copy.
+- When microG is installed in a space, that space's row shows `Login Google`
+  and `Akun`. `ComponentAccounts` maps component `gms` to the
+  `com.google.android.gms` APK and the host starts
+  `org.microg.gms.auth.login.LoginActivity` (for login) or
+  `org.microg.gms.ui.MainSettingsActivity` with `x-gms-settings://accounts`
+  through `BoxEngine.startComponentActivity` (`BlackBoxCore.startActivity` in
+  the space). The container has one guest process slot, so other guests are
+  stopped first, like when launching a game.
 - Installing a component records a per-space, per-component flag in host
   preferences. Before launching a game, the host checks each downloaded
   component whose flag is set or that is already present in that space, and
@@ -140,9 +167,13 @@ container.
 microG Play Games support is partial. Known upstream issues:
 
 - `microg/GmsCore#3493`: a game without existing Play Games data on the
-  account can fail or loop at login. Workaround: initialize game data once
-  with the real Play Games app, then sign in with microG.
+  account could fail or loop at login. `playgames.patch` includes the
+  create-profile dialog (#4063) and cached-profile reset (#4064); verify on a
+  device with a fresh account.
 - `microg/GmsCore#3492`: Support ID is not synchronized.
+- `playgames.patch` is a Kibox backport of open upstream PRs (#4063, #4064,
+  #4065, #3898, #4008) plus small compile-safety adjustments; if upstream
+  changes those files, rebase the patch on `upstreamTag` and bump `tag`.
 
 Manual checks still required on a device (Phase 3.5): install microG into a
 space, log in to a Google account inside the space, log in to Play Games in

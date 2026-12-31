@@ -129,6 +129,11 @@
     <string name="component_space_version">Terpasang · v%1$s</string>
     <string name="component_space_missing">Belum terpasang</string>
     <string name="component_no_spaces">Belum ada ruang.</string>
+    <string name="component_login_google">Login Google</string>
+    <string name="component_accounts">Akun</string>
+    <string name="component_login_hint">Login Google dan Play Games tersedia per ruang lewat tombol di bawah.</string>
+    <string name="component_login_description">Login Google di %1$s</string>
+    <string name="component_accounts_description">Buka akun Google di %1$s</string>
     <string name="install">Pasang</string>
     <string name="uninstall">Copot</string>
     <string name="install_description">Pasang %1$s di %2$s</string>
@@ -154,6 +159,11 @@
     <string name="component_space_install_failed">Gagal memasang komponen di %1$s</string>
     <string name="component_space_uninstalled_note">%1$s dicopot dari %2$s</string>
     <string name="component_space_uninstall_failed">Gagal mencopot komponen dari %1$s</string>
+    <string name="component_space_not_installed_note">Pasang %1$s di %2$s dulu</string>
+    <string name="component_login_opened">Login Google dibuka di %1$s</string>
+    <string name="component_accounts_opened">Akun Google dibuka di %1$s</string>
+    <string name="component_login_failed">Gagal membuka login Google di %1$s</string>
+    <string name="component_accounts_failed">Gagal membuka akun Google di %1$s</string>
     <string name="not_available">Fitur belum tersedia di build ini</string>
     <string name="action_failed">Terjadi kesalahan\nSilakan coba lagi.</string>
     <string name="spaces_load_failed">Daftar ruang gagal dimuat</string>

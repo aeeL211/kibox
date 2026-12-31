@@ -2,6 +2,7 @@ package aeeL.kibox.ui
 
 import aeeL.kibox.R
 import android.content.Context
+import android.view.View
 import android.widget.LinearLayout
 
 /** Optional downloads such as microG, and which spaces have them. */
@@ -45,13 +46,15 @@ private class ComponentView(private val host: ScreenHost, private val id: String
     private val cacheNote = context.caption(context.getString(R.string.component_cache_note))
     private val hint =
         context.label(context.getString(R.string.component_download_first), tint = R.color.text_dim)
+    private val authHint =
+        context.label(context.getString(R.string.component_login_hint), tint = R.color.text_dim)
     private val noSpaces =
         context.label(context.getString(R.string.component_no_spaces), tint = R.color.text_dim)
     private val spaces = KeyedColumn(context)
 
     override val view = context.column(
         name, badge, description, versions, progress.view, fetch, upToDate, notes, cacheNote,
-        context.section(R.string.section_per_space), hint, noSpaces, spaces
+        context.section(R.string.section_per_space), hint, authHint, noSpaces, spaces
     )
 
     private fun fetchPackage() {
@@ -104,13 +107,23 @@ private class ComponentView(private val host: ScreenHost, private val id: String
         }
 
         hint.show(!downloaded && card.spaces.isNotEmpty())
+        authHint.show(card.authSupported && card.spaces.isNotEmpty())
         noSpaces.show(card.spaces.isEmpty())
         val ready = !busy && !state.working
         spaces.submit(card.spaces, { it.spaceId }, { SpaceInstallRow(context) }) { row, space ->
-            row.bind(card.name, space, ready && (space.installed || downloaded)) {
-                if (space.installed) confirmUninstall(card.name, space)
-                else host.ifIdle { installComponent(id, space.spaceId) }
-            }
+            row.bind(
+                component = card.name,
+                space = space,
+                authSupported = card.authSupported,
+                downloaded = downloaded,
+                ready = ready,
+                onLogin = { host.ifIdle { loginComponent(id, space.spaceId) } },
+                onAccounts = { host.ifIdle { openComponentAccounts(id, space.spaceId) } },
+                onAction = {
+                    if (space.installed) confirmUninstall(card.name, space)
+                    else host.ifIdle { installComponent(id, space.spaceId) }
+                },
+            )
         }
     }
 
@@ -126,19 +139,45 @@ private class ComponentView(private val host: ScreenHost, private val id: String
 private class SpaceInstallRow(private val context: Context) : Holder {
     private val name = context.label(medium = true)
     private val status = context.caption()
-    private var onClick: () -> Unit = {}
-    private val action = context.button("") { onClick() }
+    private var onLogin: () -> Unit = {}
+    private var onAccounts: () -> Unit = {}
+    private var onAction: () -> Unit = {}
+    private val login = context.button(context.getString(R.string.component_login_google)) {
+        onLogin()
+    }
+    private val accounts = context.button(context.getString(R.string.component_accounts)) {
+        onAccounts()
+    }
+    private val action = context.button("") { onAction() }
     override val view = LinearLayout(context).apply {
-        gravity = android.view.Gravity.CENTER_VERTICAL
+        orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_panel)
         val p = context.dp(12)
         setPadding(p, p, p, p)
-        addView(context.column(name, status), LinearLayout.LayoutParams(0, -2, 1f))
-        addView(action, LinearLayout.LayoutParams(-2, -2).apply { marginStart = context.dp(8) })
+        addView(context.column(name, status))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(login, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = context.dp(8) })
+            addView(accounts, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = context.dp(8) })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(action, LinearLayout.LayoutParams(-2, -2))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = context.dp(8) })
     }
 
-    fun bind(component: String, space: ComponentSpace, enabled: Boolean, click: () -> Unit) {
-        onClick = click
+    fun bind(
+        component: String,
+        space: ComponentSpace,
+        authSupported: Boolean,
+        downloaded: Boolean,
+        ready: Boolean,
+        onLogin: () -> Unit,
+        onAccounts: () -> Unit,
+        onAction: () -> Unit,
+    ) {
+        this.onLogin = onLogin
+        this.onAccounts = onAccounts
+        this.onAction = onAction
         name.text = space.spaceName
         status.text = when {
             !space.installed -> context.getString(R.string.component_space_missing)
@@ -147,11 +186,20 @@ private class SpaceInstallRow(private val context: Context) : Holder {
             else -> context.getString(R.string.component_space_installed)
         }
         status.setTextColor(context.color(if (space.installed) R.color.ok else R.color.text_dim))
+        val hasAccount = authSupported && space.installed
+        login.show(hasAccount)
+        accounts.show(hasAccount)
+        login.enable(hasAccount && ready)
+        accounts.enable(hasAccount && ready)
+        login.contentDescription =
+            context.getString(R.string.component_login_description, space.spaceName)
+        accounts.contentDescription =
+            context.getString(R.string.component_accounts_description, space.spaceName)
         action.relabel(context.getString(if (space.installed) R.string.uninstall else R.string.install))
         action.contentDescription = context.getString(
             if (space.installed) R.string.uninstall_description else R.string.install_description,
             component, space.spaceName
         )
-        action.enable(enabled)
+        action.enable(ready && (space.installed || downloaded))
     }
 }
