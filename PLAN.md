@@ -6,7 +6,7 @@
 > selesai. Jangan menandai selesai tanpa bukti (CI hijau / hasil tes / log).
 > Salinan kerja file ini di repo: `PLAN.md` (root).
 
-Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, APK `Kibox-1.0.apk` di release `ci-latest`). **Fase 2.1–2.8 selesai** (CI hijau `52890858576`, `52891822628`, `52891822858`, `52892962050`); 2.9 menunggu verifikasi perangkat operator.
+Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat menunggu operator** (CI hijau `52888743649`, `52895955800`; APK `Kibox-1.0.apk` 1.970.215 byte, sha256 `453f1310dce798f2b07d904ee1a8e198eb31f80ee822ed95d7b67d847f2d2556`, di release `ci-latest`). **Fase 2.1–2.8 selesai** (CI hijau `52890858576`, `52891822628`, `52891822858`, `52892962050`, `52895955800`); 2.11–2.14 selesai (fix mod Boku, warning `isRunningApplication`, ikon beranda, brief ikon); 2.9 menunggu verifikasi perangkat operator.
 
 ---
 
@@ -324,6 +324,10 @@ kibox/
 - [x] 2.8 UI panel mod (Unduh/Perbarui/Hapus, toggle per space) + renderer setting generik
 - [ ] 2.9 Tes manual: tanpa mod = VM vanilla; unduh mod; menu boku jalan; setting swl jalan; update mod versi uji tanpa reinstall kibox; reinstall APK kibox → tidak unduh ulang; mode pesawat dengan cache tetap jalan; paket korup ditolak
 - [x] 2.10 Update Progress Log
+- [x] 2.11 Perbaiki kegagalan start mod Boku dari log zip: pertahankan runtime Kotlin (`kotlin.**`) di APK R8 agar `DexClassLoader` mod menemukan `kotlin.jvm.internal.Intrinsics` dkk; 21 tipe Kotlin yang dibutuhkan `boku-1500.kmod` terverifikasi ada di APK hasil build
+- [x] 2.12 Perbaiki warning `BlackBoxCore.isRunningApplication` (cast `BActivityManagerService` ke `ActivityStack`) dengan cek proses guest lewat `BProcessManagerService.getPackageProcessAsUser`; terkompilasi di CI, log perangkat dicek di 2.9
+- [x] 2.13 Tambah ikon game di daftar beranda (ikon `PackageManager`, fallback ikon bawaan, cache per paket); build CI hijau, tampilan dicek di 2.9
+- [x] 2.14 Buat brief ikon aplikasi Kibox di `.kibox/briefs/kibox-icon-brief.zip` dan catat di §7
 
 ### Fase 3 — Komponen microG & Play Games
 
@@ -385,7 +389,7 @@ kibox/
 - **Merge Bcore:** dua fork sudah berbeda; regresi container harus diuji ulang
   (split, file redirect, GMS proxy, stop task).
 
-## 7. Brief UI untuk Claude
+## 7. Brief UI/aset untuk Claude
 
 Brief dibuat untuk pekerjaan UI/UX yang tidak sederhana (butuh layar/desain
 baru) dan dikemas sebagai zip berisi `BRIEF.md` + kontrak + hanya file
@@ -394,6 +398,7 @@ referensi yang diperlukan, agar operator tinggal mengirim zip ke Claude.
 | Brief | Lokasi | Isi | Status |
 |---|---|---|---|
 | Host UI Kibox (beranda multi-game, halaman game + panel mod + setting schema, halaman Komponen microG) | `~/.opencode/plan/kibox-ui-brief.zip` (sumber: `~/.opencode/plan/briefs/kibox-ui-brief/`) | `BRIEF.md`, `contract/data-model.md`, referensi `LauncherActivity`/`SpacesViewModel` swl+boku, `Terminal.kt`, model space/playtime/setting, resource UI terpilih | Siap dikirim; hasil diintegrasikan di Fase 1.7/2.8/3.4 |
+| Ikon aplikasi Kibox (adaptive + legacy semua density, panduan merek & safe zone) | `.kibox/briefs/kibox-icon-brief.zip` (sumber: `~/.opencode/plan/briefs/kibox-icon-brief/`) | `BRIEF.md`, `reference/colors.xml`, `reference/styles.xml`, `reference/view_header.xml`, `reference/app_icon.xml` | Siap dikirim; belum ada hasil |
 
 Aturan brief berikutnya: hanya sertakan file yang benar-benar diperlukan
 Claude + `BRIEF.md`, kemas `.zip`, simpan di `.kibox/briefs/` (dan catat di
@@ -410,3 +415,4 @@ tabel ini).
 | 2026-12-31 | Mods | Fase 2.1–2.3 selesai: `docs/MOD_PACKAGE.md`, modul `:mods:api` (`ModEntry`/`ModContext`/`ModManifest`/`ModSettingSpec`/`ModManifestParser` + test, pakai `org.json`), `ModStore` + `ModFiles` + `ModHost` fail-safe (state/settings per space, verifikasi sha256, `DexClassLoader`/`System.load`), dipanggil dari `GameHooks.afterApplicationOnCreate`. Commit `0e0e2e3`, `cd979bd`, `8f6a2b3`; CI `52890319478` dan `52890858576` hijau (test `:mods:api` + `:app` lulus). |
 | 2026-12-31 | Mods | Fase 2.4–2.6 selesai: `mods/boku` jadi dex+`libbokumod.so` (entry `aeeL.mods.Bootstrap` implements `ModEntry`, font di aset, tanpa Bcore), `mods/swl` jadi native-only `libswlmod.so` dengan `JNI_OnLoad` yang membaca property `kibox.mod.settings` + schema 8 setting, `tools/package_mods.py` (d8 `--min-api 24`, sha256, zip deterministik, self-check), `tools/update_mods_index.py`, workflow `publish.yml` + deploy key mirror `MODS_DEPLOY_KEY`. CI `52891822858` (Publish mods) dan `52891822628` (Build Kibox) hijau; mirror publik `aeeL211/kibox-mods` sudah berisi `mods.json` + `boku-1500.kmod` (327.885 B) + `swl-1100.kmod` (47.600 B). |
 | 2026-12-31 | Mods | Fase 2.7–2.8 selesai: `ModIndex`/`ModIndexStore` (parser `mods.json` + cache `package_index.json`, cek otomatis di-throttle 6 jam), `ModPackageManager` (unduh HTTPS + progress, verifikasi ukuran/sha256, cache arsip di `Android/data/aeeL.kibox/files/packages/` + mirror opsional `/storage/emulated/0/Kibox/packages/`, ekstraksi aman zip-slip/mismatch/extra file, restore cache saat start tanpa jaringan, hapus versi lama), `ModStore.setSetting`, backend `RealKiboxBackend` (kartu game + status/versi/update mod, toggle per space, renderer setting generik toggle/angka/opsi, unduh/perbarui/hapus, catatan aksi), panel `ModPanel` sudah tersambung. Unit test `ModIndexTest`, `ModPackageManagerTest`, `ModStoreTest`; CI `52892962050` hijau (Test + Build + APK release). 2.9 tes manual menunggu perangkat operator. |
+| 2026-12-31 | Bugfix/UI | Log zip `31_12-10-37-15_854.zip` menunjukkan mod Boku terpasang tapi menu tidak muncul karena `ModHost` gagal di `aeeL.mods.Bootstrap.start` (`NoClassDefFoundError: kotlin/jvm/internal/Intrinsics`): APK R8 lama tidak membawa tipe `kotlin.*`, sedangkan `boku-1500.kmod` butuh 21 tipe runtime Kotlin. Fix: keep `kotlin.**` di `app/proguard-rules.pro` + catatan di `docs/MOD_PACKAGE.md`. Sekaligus perbaiki warning `BlackBoxCore.isRunningApplication` (salah cast `BActivityManagerService` ke `ActivityStack`) memakai `BProcessManagerService.getPackageProcessAsUser`, dan tambah ikon game di daftar beranda (`ListRow` dengan `ImageView` + `HomeScreen.iconFor` dari `PackageManager`, fallback `sym_def_app_icon`, cache per paket). Brief ikon aplikasi Kibox dibuat di `.kibox/briefs/kibox-icon-brief.zip` (berisi `BRIEF.md` + 4 referensi resource). Commit `6a35d5a`; CI `52895955800` hijau (Test + Build + Publish release); APK `ci-latest` 1.970.215 byte, sha256 `453f1310dce798f2b07d904ee1a8e198eb31f80ee822ed95d7b67d847f2d2556`, berisi 1.020 tipe `kotlin.*` termasuk seluruh 21 tipe yang dibutuhkan `boku-1500.kmod`, tanpa mod/microG dan hanya `lib/arm64-v8a/libkibox.so`. Warning GMS/PlayCore lain di log berasal dari microG yang belum dipasang (Fase 3). Verifikasi menu Boku, ikon beranda, dan hilangnya warning `isRunningApplication` di perangkat masuk 2.9. |
