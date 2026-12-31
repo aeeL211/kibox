@@ -32,6 +32,11 @@ change ready. Vendored `third_party/` code keeps its upstream style.
   match the area being worked on (see Required skills above) before reading,
   editing, or verifying code; do not skip this because a skill was loaded in an
   earlier session.
+- **Follow the ponytail principle.** Write the smallest complete change: use
+  the platform, standard library, or an existing dependency (for example
+  `org.json`) before writing a custom replacement, delete code instead of
+  adding it, and skip speculative abstractions. New non-trivial logic still
+  needs a focused test.
 - **Never use `---` or `===` separator lines in code comments.** Use plain
   sentences or KDoc paragraphs instead; decorative divider comments are
   forbidden.
