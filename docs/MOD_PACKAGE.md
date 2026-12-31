@@ -123,7 +123,7 @@ are published:
       "game": "com.pixticle.bokuboku",
       "versionCode": 1500,
       "versionName": "1.5",
-      "url": "https://github.com/aeeL211/kibox-mods/releases/download/.../boku-1500.kmod",
+      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/boku-1500.kmod",
       "size": 123456,
       "sha256": "<hex>",
       "minKiboxVersion": 1000,

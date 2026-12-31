@@ -138,6 +138,13 @@
 
     <!-- Pesan aksi -->
     <string name="update_none">Tidak ada update</string>
+    <string name="update_found">%1$d update tersedia</string>
+    <string name="update_failed">Gagal memeriksa update\nPeriksa koneksi lalu coba lagi.</string>
+    <string name="mod_unavailable">Mod belum tersedia di indeks\nCoba Cek update saat online.</string>
+    <string name="mod_needs_host">Mod butuh versi Kibox yang lebih baru</string>
+    <string name="mod_installed_note">Mod %1$s terpasang</string>
+    <string name="mod_removed_note">Mod %1$s dihapus</string>
+    <string name="mod_install_failed">Unduhan mod gagal</string>
     <string name="not_available">Fitur belum tersedia di build ini</string>
     <string name="action_failed">Terjadi kesalahan\nSilakan coba lagi.</string>
     <string name="spaces_load_failed">Daftar ruang gagal dimuat</string>

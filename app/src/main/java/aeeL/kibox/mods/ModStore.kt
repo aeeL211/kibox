@@ -92,6 +92,16 @@ class ModStore(filesDir: File, cacheDir: File) {
         return result
     }
 
+    /** Stores one scheme value atomically; manifest validation clamps it on read. */
+    fun setSetting(modId: String, spaceId: Int, key: String, value: String) {
+        val values = readStoredSettings(modId, spaceId).toMutableMap()
+        values[key] = value
+        val content = values.entries.joinToString(separator = "\n", postfix = "\n") {
+            "${it.key}=${it.value}"
+        }
+        writeAtomically(settingsFile(modId, spaceId), content)
+    }
+
     /** Writes the flat `key=value` settings file handed to the mod at launch. */
     fun writeRuntimeSettings(
         modId: String,

@@ -13,20 +13,33 @@ import aeeL.kibox.container.SpaceError
 import aeeL.kibox.container.resolveSelectedSpaceId
 import aeeL.kibox.game.GameCatalog
 import aeeL.kibox.game.GameInfo
+import aeeL.kibox.mods.ModIndex
+import aeeL.kibox.mods.ModIndexStore
+import aeeL.kibox.mods.ModManifest
+import aeeL.kibox.mods.ModPackageException
+import aeeL.kibox.mods.ModPackageInfo
+import aeeL.kibox.mods.ModPackageManager
+import aeeL.kibox.mods.ModSettingSpec
+import aeeL.kibox.mods.ModStore
 import aeeL.kibox.ui.GameCard
 import aeeL.kibox.ui.GamePage
 import aeeL.kibox.ui.KiboxBackend
 import aeeL.kibox.ui.KiboxUiState
 import aeeL.kibox.ui.Mode
+import aeeL.kibox.ui.ModSettingValue
 import aeeL.kibox.ui.Note
 import aeeL.kibox.ui.PackageState
+import aeeL.kibox.ui.Phase
 import aeeL.kibox.ui.PlayStats as UiPlayStats
 import aeeL.kibox.ui.SettingValue
 import aeeL.kibox.ui.SpaceCard
 import aeeL.kibox.ui.Tone
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Log
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,8 +60,10 @@ import kotlinx.coroutines.withContext
  * state mutations stay on the main thread's immediate dispatcher so the
  * published state is always consistent and [Note] instances stay fresh.
  *
- * Phase 1 covers the container and spaces. Mods and components are reported
- * as not installed until their package stores are added in later phases.
+ * Mods are optional downloadable packages: the index and archives are cached
+ * on disk, verified by sha256, and restored without a network request when
+ * internal storage was cleared by a full uninstall. Components stay stubbed
+ * until their store lands in Phase 3.
  */
 class RealKiboxBackend(context: Context) : KiboxBackend {
 
@@ -57,6 +72,21 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val modStore = ModStore(appContext.filesDir, appContext.cacheDir)
+    private val indexStore = ModIndexStore(appContext.filesDir)
+    private val externalFilesDir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
+    private val packagesDir = File(externalFilesDir, "packages")
+    private val mirrorPackagesDir = File(MIRROR_PACKAGES_DIR)
+    private val packageManager = ModPackageManager(
+        appContext.filesDir,
+        appContext.cacheDir,
+        packagesDir,
+        mirrorPackagesDir,
+    )
+    private var packageIndex: Map<String, ModPackageInfo> = emptyMap()
+    private var installedMods: Map<String, ModManifest> = emptyMap()
+    private val liveModStates = HashMap<String, PackageState>()
 
     private val _state = MutableStateFlow(KiboxUiState())
     override val state: StateFlow<KiboxUiState> = _state.asStateFlow()
@@ -73,13 +103,46 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
     private var refreshActive = false
     private var refreshPending = false
 
-    private fun gameCard(info: GameInfo) = GameCard(
-        id = info.id,
-        displayName = info.displayName,
-        packageName = info.packageName,
-        deviceInstalled = deviceInstalled[info.id] == true,
-        mod = PackageState.NotInstalled
-    )
+    init {
+        scope.launch {
+            val cachedText = withContext(Dispatchers.IO) { indexStore.readCachedText() }
+            val cachedIndex = cachedText?.let { parseIndex(it) }
+            if (cachedIndex != null) {
+                packageIndex = cachedIndex
+            }
+            withContext(Dispatchers.IO) {
+                packageManager.restoreCached(packageIndex)
+                installedMods = readInstalledMods()
+            }
+            publish()
+            val fresh = loadFreshIndex()
+            if (fresh != null) {
+                withContext(Dispatchers.IO) {
+                    packageManager.restoreCached(fresh)
+                    installedMods = readInstalledMods()
+                }
+                publish()
+            }
+        }
+    }
+
+    private fun gameCard(info: GameInfo): GameCard {
+        val installed = installedMods[info.modId]
+        val latest = packageIndex[info.modId]
+        val state = liveModStates[info.modId]
+            ?: if (installed != null) PackageState.Idle else PackageState.NotInstalled
+        return GameCard(
+            id = info.id,
+            displayName = info.displayName,
+            packageName = info.packageName,
+            deviceInstalled = deviceInstalled[info.id] == true,
+            mod = state,
+            modVersionName = installed?.versionName,
+            modLatestVersionName = latest?.versionName,
+            updateAvailable = installed != null && latest != null &&
+                latest.versionCode > installed.versionCode,
+        )
+    }
 
     private fun publish() {
         val cards = GameCatalog.games.map(::gameCard)
@@ -107,12 +170,21 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         val selectedSpaceId: Int,
         val spaces: List<SpaceCard>,
         val playStats: UiPlayStats?,
-        val spacesFailed: Boolean
+        val spacesFailed: Boolean,
+        val modEnabled: Boolean,
+        val modSettings: List<ModSettingValue>,
     )
 
     private data class Snapshot(
         val deviceInstalled: Map<String, Boolean>,
-        val page: LoadedPage?
+        val installedMods: Map<String, ModManifest>,
+        val page: LoadedPage?,
+    )
+
+    private data class ModPageData(
+        val enabledBySpace: Map<Int, Boolean>,
+        val selectedEnabled: Boolean,
+        val selectedSettings: List<ModSettingValue>,
     )
 
     override fun refresh() {
@@ -163,6 +235,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         val installed = withContext(Dispatchers.IO) {
             GameCatalog.games.associate { it.id to engine.isGameInstalled(it.packageName) }
         }
+        val mods = withContext(Dispatchers.IO) { readInstalledMods() }
         val spaces = engine.listSpaces()
         var page: LoadedPage? = null
         if (requestedMode is Mode.Game) {
@@ -174,10 +247,23 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                         selectedSpaceId = selectedSpaces[info.id] ?: DEFAULT_SPACE_ID,
                         spaces = emptyList(),
                         playStats = null,
-                        spacesFailed = true
+                        spacesFailed = true,
+                        modEnabled = false,
+                        modSettings = emptyList(),
                     )
                 } else {
                     val selected = resolveSelectedSpaceId(selectedSpaces[info.id], spaces)
+                    val modData = withContext(Dispatchers.IO) {
+                        val manifest = modStore.activePackage(info.modId)?.manifest
+                        ModPageData(
+                            enabledBySpace = spaces.associate {
+                                it.id to modStore.isEnabled(info.modId, it.id)
+                            },
+                            selectedEnabled = modStore.isEnabled(info.modId, selected),
+                            selectedSettings = manifest?.let { toUiSettings(it, selected) }
+                                ?: emptyList(),
+                        )
+                    }
                     val cards = spaces.map { space ->
                         val cloneInstalled =
                             engine.isCloneInstalled(info.packageName, space.id)
@@ -200,7 +286,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                             cloneInstalled = cloneInstalled,
                             cloneNeedsUpdate = needsUpdate,
                             running = engine.isRunning(info.packageName, space.id),
-                            modEnabled = false
+                            modEnabled = modData.enabledBySpace[space.id] == true,
                         )
                     }
                     page = LoadedPage(
@@ -208,16 +294,19 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                         selectedSpaceId = selected,
                         spaces = cards,
                         playStats = readPlayStats(info.id, selected),
-                        spacesFailed = false
+                        spacesFailed = false,
+                        modEnabled = modData.selectedEnabled,
+                        modSettings = modData.selectedSettings,
                     )
                 }
             }
         }
-        return Snapshot(installed, page)
+        return Snapshot(installed, mods, page)
     }
 
     private fun applySnapshot(snapshot: Snapshot) {
         deviceInstalled = snapshot.deviceInstalled
+        installedMods = snapshot.installedMods
         if (mode !is Mode.Game) {
             gamePage = null
             return
@@ -238,8 +327,8 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             spaces = page.spaces,
             selectedSpaceId = page.selectedSpaceId,
             playStats = page.playStats,
-            modSettings = emptyList(),
-            modEnabled = false
+            modSettings = page.modSettings,
+            modEnabled = page.modEnabled,
         )
         if (page.spacesFailed) {
             setNote(Tone.ERR, appContext.getString(R.string.spaces_load_failed))
@@ -294,10 +383,25 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         selectedSpaces[currentMode.gameId] = spaceId
         persistSelection(currentMode.gameId, spaceId)
         note = null
-        gamePage = page.copy(selectedSpaceId = spaceId, playStats = null)
+        gamePage = page.copy(
+            selectedSpaceId = spaceId,
+            playStats = null,
+            modEnabled = false,
+            modSettings = emptyList(),
+        )
         publish()
         scope.launch {
+            val info = GameCatalog.byId(currentMode.gameId)
             val stats = readPlayStats(currentMode.gameId, spaceId)
+            val modData = if (info != null) withContext(Dispatchers.IO) {
+                val manifest = modStore.activePackage(info.modId)?.manifest
+                Pair(
+                    modStore.isEnabled(info.modId, spaceId),
+                    manifest?.let { toUiSettings(it, spaceId) } ?: emptyList(),
+                )
+            } else {
+                Pair(false, emptyList<ModSettingValue>())
+            }
             val activeMode = mode as? Mode.Game
             val activePage = gamePage
             if (!busy &&
@@ -306,7 +410,11 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 activePage.selectedSpaceId == spaceId &&
                 selectedSpaces[currentMode.gameId] == spaceId
             ) {
-                gamePage = activePage.copy(playStats = stats)
+                gamePage = activePage.copy(
+                    playStats = stats,
+                    modEnabled = modData.first,
+                    modSettings = modData.second,
+                )
                 publish()
             }
         }
@@ -486,27 +594,139 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         publish()
         scope.launch {
             try {
-                // The package index arrives with the mod and component
-                // pipelines (Phases 2 and 3); until then there is nothing to
-                // fetch, but the button still reports back to the user.
-                setNote(Tone.OK, appContext.getString(R.string.update_none))
+                val fresh = loadFreshIndex()
+                if (fresh == null) {
+                    setNote(Tone.ERR, appContext.getString(R.string.update_failed))
+                } else {
+                    withContext(Dispatchers.IO) {
+                        packageManager.restoreCached(fresh)
+                        installedMods = readInstalledMods()
+                    }
+                    val updates = GameCatalog.games.count { info ->
+                        val latest = fresh[info.modId] ?: return@count false
+                        val current = installedMods[info.modId] ?: return@count false
+                        latest.versionCode > current.versionCode
+                    }
+                    setNote(
+                        Tone.OK,
+                        if (updates > 0) {
+                            appContext.getString(R.string.update_found, updates)
+                        } else {
+                            appContext.getString(R.string.update_none)
+                        },
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Update check failed", t)
+                setNote(Tone.ERR, appContext.getString(R.string.update_failed))
             } finally {
                 updateCheckRunning = false
                 publish()
+                requestRefresh()
             }
         }
     }
 
-    // Mods and components are stubbed until Phases 2 and 3.
-    override fun downloadMod() = unavailable()
-    override fun updateMod() = unavailable()
-    override fun removeMod() = unavailable()
-    override fun setModEnabled(enabled: Boolean) = unavailable()
-    override fun setModSetting(key: String, value: SettingValue) = unavailable()
+    override fun downloadMod() = installMod()
+    override fun updateMod() = installMod()
+
+    override fun removeMod() = runBusy {
+        val currentMode = mode as? Mode.Game ?: return@runBusy
+        val info = GameCatalog.byId(currentMode.gameId) ?: return@runBusy
+        withContext(Dispatchers.IO) { packageManager.remove(info.modId) }
+        liveModStates.remove(info.modId)
+        installedMods = withContext(Dispatchers.IO) { readInstalledMods() }
+        setNote(Tone.OK, appContext.getString(R.string.mod_removed_note, info.displayName))
+        publish()
+    }
+
+    override fun setModEnabled(enabled: Boolean) = runBusy {
+        val currentMode = mode as? Mode.Game ?: return@runBusy
+        val info = GameCatalog.byId(currentMode.gameId) ?: return@runBusy
+        val page = gamePage ?: return@runBusy
+        val spaceId = page.selectedSpaceId
+        withContext(Dispatchers.IO) { modStore.setEnabled(info.modId, spaceId, enabled) }
+        gamePage = page.copy(
+            modEnabled = enabled,
+            spaces = page.spaces.map { space ->
+                if (space.id == spaceId) space.copy(modEnabled = enabled) else space
+            },
+        )
+        publish()
+    }
+
+    override fun setModSetting(key: String, value: SettingValue) = runBusy {
+        val currentMode = mode as? Mode.Game ?: return@runBusy
+        val info = GameCatalog.byId(currentMode.gameId) ?: return@runBusy
+        val page = gamePage ?: return@runBusy
+        val spaceId = page.selectedSpaceId
+        val encoded = when (value) {
+            is SettingValue.Toggle -> if (value.on) "1" else "0"
+            is SettingValue.Number -> value.value.toString()
+        }
+        val settings = withContext(Dispatchers.IO) {
+            modStore.setSetting(info.modId, spaceId, key, encoded)
+            installedMods[info.modId]?.let { toUiSettings(it, spaceId) }
+        }
+        if (settings != null) {
+            gamePage = page.copy(modSettings = settings)
+        }
+        publish()
+    }
+
     override fun downloadComponent(id: String) = unavailable()
     override fun updateComponent(id: String) = unavailable()
     override fun installComponent(id: String, spaceId: Int) = unavailable()
     override fun uninstallComponent(id: String, spaceId: Int) = unavailable()
+
+    private fun installMod() = runBusy {
+        val currentMode = mode as? Mode.Game ?: return@runBusy
+        val info = GameCatalog.byId(currentMode.gameId) ?: return@runBusy
+        val current = installedMods[info.modId]
+        var entry = packageIndex[info.modId]
+        if (entry == null || (current != null && entry.versionCode <= current.versionCode)) {
+            val fresh = loadFreshIndex()
+            if (fresh != null) {
+                entry = fresh[info.modId] ?: entry
+            }
+        }
+        if (entry == null) {
+            setNote(Tone.WARN, appContext.getString(R.string.mod_unavailable))
+            publish()
+            return@runBusy
+        }
+        if (entry.minKiboxVersion > hostVersionCode()) {
+            setNote(Tone.WARN, appContext.getString(R.string.mod_needs_host))
+            publish()
+            return@runBusy
+        }
+        val modId = info.modId
+        liveModStates[modId] = PackageState.Downloading(Phase.DOWNLOADING, 0L, entry.size)
+        publish()
+        try {
+            packageManager.install(entry) { state ->
+                withContext(Dispatchers.Main.immediate) {
+                    liveModStates[modId] = state
+                    publish()
+                }
+            }
+            liveModStates.remove(modId)
+            installedMods = withContext(Dispatchers.IO) { readInstalledMods() }
+            setNote(Tone.OK, appContext.getString(R.string.mod_installed_note, info.displayName))
+        } catch (e: CancellationException) {
+            liveModStates.remove(modId)
+            throw e
+        } catch (t: Throwable) {
+            Log.e(TAG, "Mod install failed for $modId", t)
+            liveModStates[modId] = PackageState.Failed(
+                t.message ?: appContext.getString(R.string.mod_install_failed),
+                true,
+            )
+        }
+        publish()
+    }
 
     private fun unavailable() {
         if (busy) {
@@ -514,6 +734,79 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         }
         setNote(Tone.WARN, appContext.getString(R.string.not_available))
         publish()
+    }
+
+    /** Fetches and caches the index; returns null when offline or invalid. */
+    private suspend fun loadFreshIndex(): Map<String, ModPackageInfo>? {
+        val text = withContext(Dispatchers.IO) { fetchIndexText() } ?: return null
+        val parsed = parseIndex(text) ?: return null
+        packageIndex = parsed
+        withContext(Dispatchers.IO) { indexStore.writeCachedText(text) }
+        return parsed
+    }
+
+    private fun fetchIndexText(): String? = try {
+        ModIndex.fetchText()
+    } catch (e: IOException) {
+        null
+    } catch (e: SecurityException) {
+        null
+    }
+
+    private fun parseIndex(text: String): Map<String, ModPackageInfo>? = try {
+        ModIndex.parse(text)
+    } catch (e: ModPackageException) {
+        null
+    }
+
+    private fun readInstalledMods(): Map<String, ModManifest> {
+        val result = LinkedHashMap<String, ModManifest>()
+        for (info in GameCatalog.games) {
+            modStore.activePackage(info.modId)?.let { result[info.modId] = it.manifest }
+        }
+        return result
+    }
+
+    private fun toUiSettings(manifest: ModManifest, spaceId: Int): List<ModSettingValue> {
+        val effective = modStore.effectiveSettings(manifest, spaceId)
+        return manifest.settings.map { spec ->
+            when (spec) {
+                is ModSettingSpec.Toggle -> ModSettingValue(
+                    key = spec.key,
+                    label = spec.label,
+                    value = SettingValue.Toggle(
+                        on = effective[spec.key] == "1",
+                        default = spec.default,
+                    ),
+                )
+                is ModSettingSpec.Number -> ModSettingValue(
+                    key = spec.key,
+                    label = spec.label,
+                    value = SettingValue.Number(
+                        value = effective[spec.key]?.toIntOrNull() ?: spec.default,
+                        default = spec.default,
+                        min = spec.minimum,
+                        max = spec.maximum,
+                        step = spec.step,
+                        unit = spec.unit,
+                        options = spec.options,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun hostVersionCode(): Long = try {
+        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    } catch (t: Throwable) {
+        Log.w(TAG, "Host version lookup failed: $t")
+        0L
     }
 
     /**
@@ -573,5 +866,6 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         const val PREF_SPACE_PREFIX = "space_"
         const val INSTALL_ATTEMPTS = 6
         const val RETRY_DELAY_MS = 1000L
+        const val MIRROR_PACKAGES_DIR = "/storage/emulated/0/Kibox/packages"
     }
 }
