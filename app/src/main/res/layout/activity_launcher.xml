@@ -1,146 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Portrait: header, status, scrolling screen, pinned primary action. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background">
+    android:background="@color/background"
+    android:orientation="vertical"
+    android:padding="@dimen/space_4">
 
-    <!-- Scrolls only when the panel is taller than the screen (large font scale, short landscape). -->
-    <ScrollView
+    <include layout="@layout/view_header" />
+
+    <include layout="@layout/view_status" />
+
+    <FrameLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true"
-        android:overScrollMode="never"
-        android:scrollbars="none">
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:padding="@dimen/space_4">
+    <aeeL.kibox.ui.ScanBar
+        android:id="@+id/scan"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/scan_height"
+        android:importantForAccessibility="no"
+        android:visibility="invisible" />
 
-            <LinearLayout
-                android:id="@+id/panel"
-                android:layout_width="@dimen/panel_width"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_panel"
-                android:orientation="vertical"
-                android:padding="@dimen/space_6">
-
-                <!-- Header: logo, prompt title, game tag -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:id="@+id/icon"
-                        android:layout_width="@dimen/logo_size"
-                        android:layout_height="@dimen/logo_size"
-                        android:background="@drawable/bg_logo"
-                        android:contentDescription="@string/app_name"
-                        android:padding="@dimen/logo_inset"
-                        android:src="@mipmap/app_icon" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/space_4"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/prompt"
-                                style="@style/Term.Text.Title"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:importantForAccessibility="no"
-                                android:text="@string/prompt_symbol"
-                                android:textColor="@color/accent" />
-
-                            <TextView
-                                android:id="@+id/title"
-                                style="@style/Term.Text.Title"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/app_name" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tag"
-                            style="@style/Term.Text.Caption"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="@dimen/space_1" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/stroke"
-                    android:layout_marginTop="@dimen/space_4"
-                    android:background="@color/border"
-                    android:importantForAccessibility="no" />
-
-                <!-- Status line: marker + message -->
-                <LinearLayout
-                    android:id="@+id/status_group"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_4"
-                    android:minHeight="@dimen/status_min_height"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/marker"
-                        style="@style/Term.Text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:importantForAccessibility="no"
-                        android:minWidth="@dimen/marker_width" />
-
-                    <TextView
-                        android:id="@+id/status"
-                        style="@style/Term.Text"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/space_2"
-                        android:layout_weight="1"
-                        android:accessibilityLiveRegion="polite" />
-                </LinearLayout>
-
-                <!-- Action slot: keeps the panel height stable between states -->
-                <FrameLayout
-                    android:id="@+id/action_slot"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_4"
-                    android:minHeight="@dimen/action_height">
-
-                    <Button
-                        android:id="@+id/action"
-                        style="@style/Term.Button"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="@dimen/action_height"
-                        android:visibility="invisible" />
-
-                    <aeeL.swl.ui.ScanBar
-                        android:id="@+id/scan"
-                        android:layout_width="match_parent"
-                        android:layout_height="@dimen/scan_height"
-                        android:layout_gravity="center_vertical"
-                        android:importantForAccessibility="no"
-                        android:visibility="gone" />
-                </FrameLayout>
-            </LinearLayout>
-        </FrameLayout>
-    </ScrollView>
-</FrameLayout>
+    <Button
+        android:id="@+id/action"
+        style="@style/Term.Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:visibility="gone" />
+</LinearLayout>

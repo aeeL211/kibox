@@ -37,7 +37,7 @@ import top.niunaijun.blackbox.utils.compat.BuildCompat;
  * the native InitiatePurchase hook.
  */
 public final class FakeInAppBillingService extends Binder {
-    private static final String TAG = "SWL";
+    private static final String TAG = "KIBOX";
     public static final String VENDING_PACKAGE = "com.android.vending";
     public static final String BILLING_ACTION = "com.android.vending.billing.InAppBillingService.BIND";
     public static final String DESCRIPTOR = "com.android.vending.billing.IInAppBillingService";
@@ -406,7 +406,7 @@ public final class FakeInAppBillingService extends Binder {
             root.put("title", sku);
             root.put("name", sku);
             root.put("description", "Stick War Legacy item");
-            root.put("skuDetailsToken", "swl_" + sku);
+            root.put("skuDetailsToken", "kibox_" + sku);
 
             long priceMicros = priceFor(sku);
             JSONObject offer = new JSONObject();

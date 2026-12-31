@@ -43,9 +43,9 @@
     @top.niunaijun.blackreflection.annotation.BConstructorNotProcess.* <methods>;
 }
 
-# SWL mod. Native code is reached by name through Bootstrap, and the box starts
-# it from the lifecycle callback.
--keep class aeeL.mods.** { *; }
--keep class aeeL.swl.game.** { *; }
+# Kibox host. Custom views are inflated from XML layouts, the backend is
+# reached through the Application host interface, and lifecycle callbacks are
+# matched by the container.
+-keep class aeeL.kibox.** { *; }
 # PairIP host stubs must shadow the guest classes by their original names.
 -keep class com.pairip.** { *; }

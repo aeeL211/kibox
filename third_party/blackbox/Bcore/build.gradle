@@ -5,6 +5,7 @@ android {
 
     compileSdk = rootProject.ext.compileSdkVersion
     compileSdkMinor = rootProject.ext.compileSdkMinor
+    ndkVersion = "30.0.16248370"
 
     aidlPackagedList.add("android/app/IServiceConnection.aidl")
     aidlPackagedList.add("android/accounts/IAccountManagerResponse.aidl")
@@ -17,7 +18,20 @@ android {
     defaultConfig {
         minSdk = rootProject.ext.minSdk
 
+        ndk {
+            // libkibox.so ships for one ABI; every supported game is arm64 only.
+            abiFilters.add("arm64-v8a")
+        }
+
         consumerProguardFiles "consumer-rules.pro"
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("src/main/cpp/CMakeLists.txt")
+            // CI installs this exact CMake; the newest one in the SDK repo.
+            version = '4.1.2'
+        }
     }
 
     buildTypes {

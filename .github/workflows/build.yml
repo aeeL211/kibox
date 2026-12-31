@@ -1,0 +1,121 @@
+# Builds Kibox: the NewBlackbox container engine (libkibox.so) and the
+# multi-game launcher in one APK. Mods and components are not bundled.
+name: Build Kibox
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.4.1
+
+      # The runner image does not accept the NDK license, so accept every
+      # license first. A skipped package used to fail silently; the checks below
+      # stop the build instead.
+      - name: Install NDK and CMake
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDKM" --sdk_root="$SDK" --install "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-37.2" "build-tools;36.0.0"
+          test -d "$SDK/ndk/30.0.16248370" \
+            || { echo "::error::NDK 30.0.16248370 is not installed"; exit 1; }
+          test -x "$SDK/cmake/4.1.2/bin/cmake" \
+            || { echo "::error::CMake 4.1.2 is not installed"; exit 1; }
+
+      - name: Validate release signing secrets
+        env:
+          BOKU_KEYSTORE_B64: ${{ secrets.BOKU_KEYSTORE_B64 }}
+          BOKU_KEYSTORE_PASS: ${{ secrets.BOKU_KEYSTORE_PASS }}
+          BOKU_KEY_ALIAS: ${{ secrets.BOKU_KEY_ALIAS }}
+          BOKU_KEY_PASS: ${{ secrets.BOKU_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          for name in BOKU_KEYSTORE_B64 BOKU_KEYSTORE_PASS BOKU_KEY_ALIAS BOKU_KEY_PASS; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required repository secret $name"
+              exit 1
+            fi
+          done
+
+      - name: Restore release keystore
+        env:
+          BOKU_KEYSTORE_B64: ${{ secrets.BOKU_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$BOKU_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kibox.jks"
+          echo "BOKU_KEYSTORE_PATH=$RUNNER_TEMP/kibox.jks" >> "$GITHUB_ENV"
+
+      - name: Test
+        env:
+          BOKU_KEYSTORE_PASS: ${{ secrets.BOKU_KEYSTORE_PASS }}
+          BOKU_KEY_ALIAS: ${{ secrets.BOKU_KEY_ALIAS }}
+          BOKU_KEY_PASS: ${{ secrets.BOKU_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --no-watch-fs --console=plain \
+            --stacktrace --warning-mode all \
+            :app:testDebugUnitTest
+
+      - name: Build
+        env:
+          BOKU_KEYSTORE_PASS: ${{ secrets.BOKU_KEYSTORE_PASS }}
+          BOKU_KEY_ALIAS: ${{ secrets.BOKU_KEY_ALIAS }}
+          BOKU_KEY_PASS: ${{ secrets.BOKU_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --no-watch-fs --console=plain \
+            --stacktrace --warning-mode all \
+            :app:assembleRelease
+
+      # Artifacts share the account Actions storage quota; keep trying the
+      # artifact but never let that quota block publishing the APK.
+      - name: Upload APK artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kibox-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          test -f "$apk"
+          if gh release view ci-latest >/dev/null 2>&1; then
+            gh release upload ci-latest "$apk" --clobber
+          else
+            gh release create ci-latest "$apk" \
+              --target "$GITHUB_SHA" \
+              --title "Latest Kibox CI build" \
+              --notes "Rolling build from main at $GITHUB_SHA." \
+              --prerelease
+          fi

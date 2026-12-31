@@ -24,7 +24,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/app_icon"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Swl"
+        android:theme="@style/Theme.Kibox"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="n">
         <activity
@@ -33,7 +33,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.Swl">
+            android:theme="@style/Theme.Kibox">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

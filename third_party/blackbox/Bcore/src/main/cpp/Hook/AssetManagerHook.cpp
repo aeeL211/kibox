@@ -6,7 +6,7 @@
 #include "JniHook/JniHook.h"
 
 namespace {
-constexpr const char *kSwlTag = "SWL";
+constexpr const char *kKiboxTag = "KIBOX";
 constexpr const char *kAudienceNetworkDir = "audience_network";
 constexpr size_t kAudienceNetworkDirLen = 16;
 constexpr const char *kAudienceNetworkPrefix = "audience_network/";
@@ -52,7 +52,7 @@ HOOK_JNI(jobjectArray, nativeList, JNIEnv *env, jclass clazz, jlong assetManager
         }
         const bool blocked = isAudienceNetworkDir(pathChars);
         if (blocked) {
-            __android_log_print(ANDROID_LOG_INFO, kSwlTag,
+            __android_log_print(ANDROID_LOG_INFO, kKiboxTag,
                                 "Blocked audience_network asset listing; dex will not load");
         }
         env->ReleaseStringUTFChars(path, pathChars);
@@ -79,7 +79,7 @@ HOOK_JNI(jlong, nativeOpenAsset, JNIEnv *env, jclass clazz, jlong assetManager, 
         }
         const bool blocked = isAudienceNetworkAsset(nameChars);
         if (blocked) {
-            __android_log_print(ANDROID_LOG_INFO, kSwlTag,
+            __android_log_print(ANDROID_LOG_INFO, kKiboxTag,
                                 "Blocked audience_network asset open: %s", nameChars);
         }
         env->ReleaseStringUTFChars(fileName, nameChars);
@@ -99,7 +99,7 @@ HOOK_JNI(jobject, nativeOpenAssetFd, JNIEnv *env, jclass clazz, jlong assetManag
         }
         const bool blocked = isAudienceNetworkAsset(nameChars);
         if (blocked) {
-            __android_log_print(ANDROID_LOG_INFO, kSwlTag,
+            __android_log_print(ANDROID_LOG_INFO, kKiboxTag,
                                 "Blocked audience_network asset fd open: %s", nameChars);
         }
         env->ReleaseStringUTFChars(fileName, nameChars);
@@ -123,7 +123,7 @@ void AssetManagerHook::init(JNIEnv *env) {
     JniHook::HookJniFun(env, className, "nativeOpenAssetFd",
                         "(JLjava/lang/String;[J)Landroid/os/ParcelFileDescriptor;",
                         (void *) new_nativeOpenAssetFd, (void **) (&orig_nativeOpenAssetFd), true);
-    __android_log_print(ANDROID_LOG_INFO, kSwlTag,
+    __android_log_print(ANDROID_LOG_INFO, kKiboxTag,
                         "AssetManager hooks installed: list=%d open=%d openFd=%d",
                         orig_nativeList != nullptr ? 1 : 0,
                         orig_nativeOpenAsset != nullptr ? 1 : 0,

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/space_4"
+    android:minHeight="@dimen/status_min_height"
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/marker"
+        style="@style/Term.Text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:minWidth="@dimen/marker_width" />
+
+    <TextView
+        android:id="@+id/status"
+        style="@style/Term.Text"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/space_2"
+        android:layout_weight="1"
+        android:accessibilityLiveRegion="polite" />
+
+    <TextView
+        android:id="@+id/dismiss"
+        style="@style/Term.Text"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@string/dismiss_note"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="@string/dismiss_symbol"
+        android:textColor="@color/text_dim"
+        android:visibility="gone" />
+</LinearLayout>

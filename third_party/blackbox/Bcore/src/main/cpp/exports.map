@@ -1,0 +1,8 @@
+/* The runtime resolves JNI_OnLoad by name when NativeCore loads libkibox.so.
+ * Everything else, including the whole container engine and xdl, stays local. */
+{
+  global:
+    JNI_OnLoad;
+  local:
+    *;
+};

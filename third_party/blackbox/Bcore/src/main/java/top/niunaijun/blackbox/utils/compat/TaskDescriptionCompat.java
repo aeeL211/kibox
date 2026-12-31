@@ -7,7 +7,7 @@ import top.niunaijun.blackbox.BlackBoxCore;
 
 /**
  * Recents belongs to the launcher, not to the cloned game. Whatever label the
- * guest sets, the card keeps the SWL Launcher name and icon.
+ * guest sets, the card keeps the Kibox name and icon.
  */
 public final class TaskDescriptionCompat {
     private TaskDescriptionCompat() {

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tappable list row. Selected = accent border; selection is also marked with a glyph in text. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape>
+            <solid android:color="@color/accent_press" />
+            <corners android:radius="@dimen/radius" />
+            <stroke android:width="@dimen/stroke" android:color="@color/accent" />
+        </shape>
+    </item>
+    <item android:state_focused="true">
+        <shape>
+            <solid android:color="@color/accent_press" />
+            <corners android:radius="@dimen/radius" />
+            <stroke android:width="@dimen/stroke" android:color="@color/accent" />
+        </shape>
+    </item>
+    <item android:state_selected="true">
+        <shape>
+            <solid android:color="@color/accent_soft" />
+            <corners android:radius="@dimen/radius" />
+            <stroke android:width="@dimen/stroke" android:color="@color/accent" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <solid android:color="@color/surface" />
+            <corners android:radius="@dimen/radius" />
+            <stroke android:width="@dimen/stroke" android:color="@color/border_hi" />
+        </shape>
+    </item>
+</selector>

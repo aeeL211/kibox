@@ -29,9 +29,9 @@ public class NativeCore {
 
     static {
 
-        // The container engine and the menu share one library; see
-        // menu/src/main/jni/CMakeLists.txt.
-        System.loadLibrary("swl");
+        // The container engine ships as libkibox.so inside the host APK; mods
+        // are separate libraries loaded from downloaded packages.
+        System.loadLibrary("kibox");
     }
 
     public static native void init(int apiLevel);

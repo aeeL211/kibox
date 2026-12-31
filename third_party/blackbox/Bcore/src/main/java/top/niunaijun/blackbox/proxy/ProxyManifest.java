@@ -16,7 +16,7 @@ public class ProxyManifest {
     }
 
     public static String getBindProvider() {
-        return BlackBoxCore.getHostPkg() + ".swl.SystemCallProvider";
+        return BlackBoxCore.getHostPkg() + ".kibox.SystemCallProvider";
     }
 
     public static String getProxyAuthorities(int index) {
@@ -44,7 +44,7 @@ public class ProxyManifest {
     }
 
     public static String getProxyFileProvider() {
-        return BlackBoxCore.getHostPkg() + ".swl.FileProvider";
+        return BlackBoxCore.getHostPkg() + ".kibox.FileProvider";
     }
 
     public static String getProxyReceiver() {

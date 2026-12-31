@@ -15,7 +15,7 @@ public class BEnvironment {
     // The guest's Android/data sandbox is the launcher's external files dir, so
     // game files appear there without an extra Android/data subfolder.
     private static final File sVirtualRoot =
-            new File(BlackBoxCore.getContext().getCacheDir().getParent(), "swl");
+            new File(BlackBoxCore.getContext().getCacheDir().getParent(), "kibox");
     private static final File sExternalVirtualRoot = externalRoot();
 
     private static File externalRoot() {

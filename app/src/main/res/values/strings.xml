@@ -1,19 +1,156 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SWL Launcher</string>
+    <string name="app_name">Kibox</string>
 
-    <string name="status_missing">%1$s belum terpasang.\nPasang dari Play Store, lalu buka aplikasi ini lagi.</string>
-    <string name="status_preparing">Menyiapkan %1$s\u2026</string>
-    <string name="status_running">%1$s sedang berjalan.</string>
-    <string name="status_prepare_failed">Gagal menyiapkan %1$s. Coba lagi.</string>
-    <string name="status_launch_failed">%1$s gagal dibuka. Coba lagi.</string>
-
-    <string name="action_store">Buka Play Store</string>
-    <string name="action_open">Buka %1$s</string>
-    <string name="action_retry">Coba lagi</string>
-
-    <!-- Presentation templates. The visible copy above is unchanged. -->
     <string name="prompt_symbol" translatable="false">&gt;\u0020</string>
+    <string name="back_symbol" translatable="false">‹</string>
+    <string name="dismiss_symbol" translatable="false">✗</string>
     <string name="tag_format" translatable="false">[%1$s]</string>
     <string name="action_format" translatable="false">[ %1$s ]</string>
+    <string name="section_format" translatable="false">$ %1$s</string>
+
+    <!-- Umum -->
+    <string name="back">Kembali</string>
+    <string name="cancel">Batal</string>
+    <string name="retry">Coba lagi</string>
+    <string name="reload">Muat ulang</string>
+    <string name="dismiss_note">Tutup pesan</string>
+    <string name="loading">Memuat…</string>
+    <string name="working">Sedang diproses…</string>
+    <string name="checking">Memeriksa pembaruan…</string>
+    <string name="check_updates">Cek update</string>
+    <string name="check_updates_description">Periksa pembaruan</string>
+    <string name="on">AKTIF</string>
+    <string name="off">MATI</string>
+    <string name="backend_missing">Layanan Kibox belum tersambung\nPasang ulang atau perbarui aplikasi.</string>
+
+    <!-- Beranda -->
+    <string name="title_home">KIBOX</string>
+    <string name="tag_home">hub multi-game</string>
+    <string name="tag_updates">%1$d update</string>
+    <string name="section_games">ls game/</string>
+    <string name="home_ready">Siap\n%1$d game tersedia</string>
+    <string name="home_empty_status">Belum ada game</string>
+    <string name="home_empty">Belum ada game di Kibox. Muat ulang untuk memeriksa lagi.</string>
+    <string name="device_installed">Terpasang di perangkat</string>
+    <string name="device_missing">Belum terpasang di perangkat</string>
+    <string name="components_entry">Komponen · microG</string>
+    <string name="components_entry_update">Komponen · ada update</string>
+
+    <!-- Status mod -->
+    <string name="mod_not_downloaded">Mod belum diunduh</string>
+    <string name="mod_installed">Mod terpasang</string>
+    <string name="mod_version">Mod v%1$s</string>
+    <string name="mod_update_available">Update mod tersedia</string>
+    <string name="mod_failed">Mod gagal: %1$s</string>
+    <string name="mod_failed_short">Mod gagal</string>
+
+    <!-- Halaman game -->
+    <string name="section_spaces">ls ruang/</string>
+    <string name="section_uptime">uptime --game</string>
+    <string name="section_mod">mod --status</string>
+    <string name="section_settings">cat mod_settings.txt</string>
+    <string name="space_default">Default</string>
+    <string name="clone_installed">terpasang</string>
+    <string name="clone_update">perlu update</string>
+    <string name="clone_missing">belum terpasang</string>
+    <string name="space_running">berjalan</string>
+    <string name="space_mod_on">mod aktif</string>
+    <string name="space_mod_off">mod mati</string>
+    <string name="space_add">+ Tambah ruang</string>
+    <string name="space_copy">Salin data</string>
+    <string name="space_delete">Hapus ruang</string>
+    <string name="spaces_empty">Belum ada ruang. Tambah ruang untuk mulai bermain.</string>
+    <string name="play">▶ Main · %1$s</string>
+    <string name="open_store">Buka Play Store</string>
+    <string name="no_store">Tidak ada aplikasi untuk membuka Play Store.</string>
+    <string name="game_ready">Siap\n%1$s dipilih</string>
+    <string name="game_running">Game berjalan\n%1$s</string>
+    <string name="game_missing">%1$s belum terpasang\nPasang dulu dari Play Store.</string>
+    <string name="play_duration">%1$d hari %2$d jam %3$d menit</string>
+    <string name="play_unknown">Belum tercatat</string>
+    <string name="play_caption">Waktu main di %1$s</string>
+    <string name="play_since">Dihitung sejak %1$s</string>
+
+    <!-- Konfirmasi ruang -->
+    <string name="delete_title">Hapus %1$s?</string>
+    <string name="delete_message">%1$s beserta semua progresnya akan dihapus permanen.</string>
+    <string name="delete_confirm">Hapus</string>
+    <string name="copy_source_title">Salin dari ruang mana?</string>
+    <string name="copy_target_title">Salin dari %1$s ke mana?</string>
+    <string name="copy_title">Timpa %1$s?</string>
+    <string name="copy_message">Data di %2$s akan diganti dengan data %1$s. Game di %2$s ditutup dan progres lamanya hilang.</string>
+    <string name="copy_maybe_empty">Perhatian: %1$s belum pernah dipasangi game, jadi %2$s bisa menjadi kosong.</string>
+    <string name="copy_confirm">Timpa</string>
+
+    <!-- Panel mod -->
+    <string name="mod_optional">Mod adalah unduhan opsional. Game tetap bisa dimainkan tanpa mod.</string>
+    <string name="mod_download">Unduh mod</string>
+    <string name="update">Perbarui</string>
+    <string name="mod_remove">Hapus mod</string>
+    <string name="new_version">Versi baru: v%1$s</string>
+    <string name="mod_in_space">Mod di %1$s</string>
+    <string name="mod_off_hint">Mod mati di ruang ini. Pengaturan berlaku setelah diaktifkan.</string>
+    <string name="mod_remove_title">Hapus mod?</string>
+    <string name="mod_remove_message">Mod untuk %1$s akan dihapus. Untuk memakainya lagi, unduh ulang.</string>
+    <string name="number_increase">Tambah %1$s</string>
+    <string name="number_decrease">Kurangi %1$s</string>
+    <string name="number_unit">%1$d %2$s</string>
+    <string name="choice_description">%1$s: %2$s</string>
+
+    <!-- Progres -->
+    <string name="phase_downloading">Mengunduh</string>
+    <string name="phase_verifying">Memverifikasi</string>
+    <string name="phase_extracting">Mengekstrak</string>
+    <string name="phase_installing">Memasang</string>
+    <string name="progress_percent">%1$s %2$d%%</string>
+    <string name="progress_busy">%1$s…</string>
+    <string name="progress_bytes">%1$s / %2$s</string>
+    <string name="progress_bytes_read">%1$s diunduh</string>
+    <string name="failed_format">✗ %1$s</string>
+
+    <!-- Komponen -->
+    <string name="title_components">Komponen</string>
+    <string name="tag_components">diunduh terpisah</string>
+    <string name="components_ready">Siap\n%1$d komponen tersedia</string>
+    <string name="components_empty">Komponen belum tersedia. Muat ulang untuk memeriksa lagi.</string>
+    <string name="component_version">Terunduh: v%1$s</string>
+    <string name="component_downloaded">Sudah diunduh</string>
+    <string name="component_not_downloaded">Belum diunduh</string>
+    <string name="component_latest">Terbaru: v%1$s</string>
+    <string name="component_update_badge">[UPDATE TERSEDIA]</string>
+    <string name="component_download">Unduh</string>
+    <string name="component_up_to_date">● Sudah versi terbaru</string>
+    <string name="component_cache_note">Diunduh terpisah supaya APK Kibox tetap kecil. File disimpan di cache dan tidak diunduh lagi saat dipasang ulang.</string>
+    <string name="note_format">! %1$s</string>
+    <string name="section_per_space">ls ruang/</string>
+    <string name="component_download_first">Unduh dulu sebelum memasang ke ruang.</string>
+    <string name="component_space_installed">Terpasang</string>
+    <string name="component_space_version">Terpasang · v%1$s</string>
+    <string name="component_space_missing">Belum terpasang</string>
+    <string name="component_no_spaces">Belum ada ruang.</string>
+    <string name="install">Pasang</string>
+    <string name="uninstall">Copot</string>
+    <string name="install_description">Pasang %1$s di %2$s</string>
+    <string name="uninstall_description">Copot %1$s dari %2$s</string>
+    <string name="uninstall_title">Copot %1$s?</string>
+    <string name="uninstall_message">%1$s akan dicopot dari %2$s. Sinkronisasi Play Games di ruang itu tidak jalan sampai dipasang lagi.</string>
+
+    <!-- Pesan aksi -->
+    <string name="update_none">Tidak ada update</string>
+    <string name="not_available">Fitur belum tersedia di build ini</string>
+    <string name="action_failed">Terjadi kesalahan\nSilakan coba lagi.</string>
+    <string name="spaces_load_failed">Daftar ruang gagal dimuat</string>
+    <string name="space_numbered">Ruang %1$d</string>
+    <string name="box_running">Game dibuka di %1$s</string>
+    <string name="box_missing">%1$s belum terpasang\nPasang dulu dari Play Store.</string>
+    <string name="box_prepare_failed">Gagal menyiapkan %1$s\nKetuk Main untuk mencoba lagi.</string>
+    <string name="box_launch_failed">Gagal membuka %1$s\nKetuk Main untuk mencoba lagi.</string>
+    <string name="spaces_created">%1$s dibuat\nSudah dipilih, siap dimainkan.</string>
+    <string name="spaces_create_failed">Ruang baru gagal dibuat\nSilakan coba lagi.</string>
+    <string name="spaces_deleted">%1$s dihapus</string>
+    <string name="spaces_delete_failed">%1$s gagal dihapus\nSilakan coba lagi.</string>
+    <string name="spaces_gone">Ruang itu sudah tidak ada</string>
+    <string name="spaces_copied">Data berhasil disalin ke %1$s</string>
+    <string name="spaces_copy_failed">Penyalinan gagal\n%1$s tidak berubah.</string>
 </resources>

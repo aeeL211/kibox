@@ -7,7 +7,7 @@
 #include "JniHook/JniHook.h"
 
 namespace {
-constexpr const char *kSwlTag = "SWL";
+constexpr const char *kKiboxTag = "KIBOX";
 
 // Java System.loadLibrary callers for these libraries tolerate a missing
 // library: Crashlytics falls back to Java-only crash reporting and Firebase
@@ -51,10 +51,10 @@ HOOK_JNI(jstring, nativeLoad, JNIEnv *env, jclass clazz, jstring filename, jobje
         return orig_nativeLoad(env, clazz, filename, classLoader, callerClass);
     }
 
-    __android_log_print(ANDROID_LOG_INFO, kSwlTag, "Blocked native library load: %s",
+    __android_log_print(ANDROID_LOG_INFO, kKiboxTag, "Blocked native library load: %s",
                         filenameChars);
     char error[256];
-    snprintf(error, sizeof(error), "SWL blocked native library %s", filenameChars);
+    snprintf(error, sizeof(error), "KIBOX blocked native library %s", filenameChars);
     env->ReleaseStringUTFChars(filename, filenameChars);
 
     jstring result = env->NewStringUTF(error);
@@ -72,6 +72,6 @@ void NativeLibraryHook::init(JNIEnv *env) {
     JniHook::HookJniFun(env, "java/lang/Runtime", "nativeLoad",
                         "(Ljava/lang/String;Ljava/lang/ClassLoader;Ljava/lang/Class;)Ljava/lang/String;",
                         (void *) new_nativeLoad, (void **) (&orig_nativeLoad), true);
-    __android_log_print(ANDROID_LOG_INFO, kSwlTag, "Runtime.nativeLoad hook installed=%d",
+    __android_log_print(ANDROID_LOG_INFO, kKiboxTag, "Runtime.nativeLoad hook installed=%d",
                         orig_nativeLoad != nullptr ? 1 : 0);
 }

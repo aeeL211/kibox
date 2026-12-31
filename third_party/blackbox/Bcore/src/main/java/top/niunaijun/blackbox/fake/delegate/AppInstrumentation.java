@@ -28,7 +28,7 @@ import top.niunaijun.blackbox.utils.compat.ContextCompat;
 
 public final class AppInstrumentation extends BaseInstrumentationDelegate implements IInjectHook {
 
-    private static final String TAG = "SWL";
+    private static final String TAG = "KIBOX";
     private static final String PAIRIP_APPLICATION = "com.pairip.application.Application";
 
     private static AppInstrumentation sAppInstrumentation;

@@ -27,4 +27,8 @@
     <color name="ok">#7EE787</color>
     <color name="warn">#E3B341</color>
     <color name="err">#FF6B6B</color>
+
+    <!-- Kibox additions -->
+    <color name="accent_soft">#1AD4A86A</color>
+    <color name="err_press">#1FFF6B6B</color>
 </resources>

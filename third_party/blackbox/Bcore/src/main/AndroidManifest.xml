@@ -28,7 +28,7 @@
         <!-- Server process: the binder services every guest talks to. -->
         <provider
             android:name="top.niunaijun.blackbox.core.system.SystemCallProvider"
-            android:authorities="${applicationId}.swl.SystemCallProvider"
+            android:authorities="${applicationId}.kibox.SystemCallProvider"
             android:exported="false"
             android:process="@string/black_box_service_name" />
 
@@ -51,7 +51,7 @@
 
         <provider
             android:name=".fake.provider.FileProvider"
-            android:authorities="${applicationId}.swl.FileProvider"
+            android:authorities="${applicationId}.kibox.FileProvider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
@@ -59,15 +59,17 @@
                 android:resource="@xml/filepath" />
         </provider>
 
-        <!-- Guest activities, one slot per process. Stick War: Legacy is a
-             landscape game, so the proxy slots start in sensor landscape
-             rather than inheriting the launcher's portrait orientation. -->
+        <!-- Guest activities, one slot per process. The proxy keeps the
+             orientation of the guest activity behind it (`behind`), so a
+             portrait game (Boku Boku) and a landscape game (Stick War: Legacy)
+             each keep their own orientation instead of inheriting the
+             launcher's portrait lock. -->
         <activity
             android:name=".proxy.ProxyActivity$P0"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p0"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@style/BTheme" />
@@ -76,7 +78,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p1"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@style/BTheme" />
@@ -85,7 +87,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p2"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@style/BTheme" />
@@ -94,7 +96,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p3"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@style/BTheme" />
@@ -105,7 +107,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p0"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@android:style/Theme.Translucent" />
@@ -114,7 +116,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p1"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@android:style/Theme.Translucent" />
@@ -123,7 +125,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p2"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@android:style/Theme.Translucent" />
@@ -132,7 +134,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="true"
             android:process=":p3"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}"
             android:theme="@android:style/Theme.Translucent" />
@@ -142,25 +144,25 @@
             android:name=".proxy.ProxyPendingActivity$P0"
             android:exported="true"
             android:process=":p0"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:theme="@android:style/Theme.Translucent" />
         <activity
             android:name=".proxy.ProxyPendingActivity$P1"
             android:exported="true"
             android:process=":p1"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:theme="@android:style/Theme.Translucent" />
         <activity
             android:name=".proxy.ProxyPendingActivity$P2"
             android:exported="true"
             android:process=":p2"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:theme="@android:style/Theme.Translucent" />
         <activity
             android:name=".proxy.ProxyPendingActivity$P3"
             android:exported="true"
             android:process=":p3"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="behind"
             android:theme="@android:style/Theme.Translucent" />
 
         <!-- Guest started and bound services. They stop with the launcher task,

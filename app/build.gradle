@@ -2,8 +2,9 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-// Release builds use the same keystore as bokuBOX. CI supplies every value;
-// without them no release signing config is attached (never the debug key).
+// Release builds use the Kibox release keystore. CI supplies every value via
+// the BOKU_* secrets; without them no release signing config is attached
+// (never the debug key).
 def bokuKeystorePath = System.getenv("BOKU_KEYSTORE_PATH")
 def bokuKeystorePass = System.getenv("BOKU_KEYSTORE_PASS")
 def bokuKeyAlias = System.getenv("BOKU_KEY_ALIAS")
@@ -19,13 +20,13 @@ if (bokuSigningReady && !file(bokuKeystorePath).isFile()) {
 
 android {
 
-    namespace = 'aeeL.swl'
+    namespace = 'aeeL.kibox'
     compileSdk = rootProject.ext.compileSdkVersion
     compileSdkMinor = rootProject.ext.compileSdkMinor
     ndkVersion = "30.0.16248370"
     defaultConfig {
-        applicationId "aeeL.swl"
-        // libswl.so ships for one ABI and the game is arm64 only.
+        applicationId "aeeL.kibox"
+        // libkibox.so ships for one ABI and every supported game is arm64 only.
         minSdk = 24
         targetSdk = rootProject.ext.targetSdkVersion
         versionCode 1000
@@ -82,19 +83,18 @@ android {
     }
 }
 
-// Keep the delivered file name; the release APK becomes swlBox-<version>.apk.
+// The release APK becomes Kibox-<version>.apk.
 def deliverableVersion = android.defaultConfig.versionName
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.outputs.each { output ->
-            output.outputFileName.set("swlBox-${deliverableVersion}.apk")
+            output.outputFileName.set("Kibox-${deliverableVersion}.apk")
         }
     }
 }
 
 dependencies {
     implementation project(':engine:Bcore')
-    implementation project(':mods:swl')
 
     implementation libs.core.ktx
     implementation libs.androidx.activity.ktx

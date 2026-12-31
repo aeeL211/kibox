@@ -287,7 +287,7 @@ public class ActivityStack {
         Intent shadow = startActivityProcess(userId, intent, activityInfo, record);
 
         // The proxy joins the launcher task through the shared task affinity,
-        // so recents shows SWL Launcher once and tapping the icon resumes the
+        // so recents shows Kibox once and tapping the icon resumes the
         // running game instead of starting a second task.
         shadow.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         shadow.addFlags(launchMode);
