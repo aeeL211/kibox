@@ -35,6 +35,11 @@ change ready. Vendored `third_party/` code keeps its upstream style.
 - **Never use `---` or `===` separator lines in code comments.** Use plain
   sentences or KDoc paragraphs instead; decorative divider comments are
   forbidden.
+- **Do useful work while waiting for CI.** When a workflow is running, use the
+  wait to review code, read handoff notes, prepare docs or tests, or verify
+  evidence instead of idling. Do not push to the watched branch, because the
+  workflow concurrency group cancels the in-progress run; keep local work
+  uncommitted or commit locally and push after the run finishes.
 - **Update `PLAN.md` checklists every session.** Tick boxes only with evidence
   (green CI, test result, device log) and add a Progress Log row. Never mark
   work done without proof.
