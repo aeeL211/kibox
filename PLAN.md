@@ -287,16 +287,16 @@ kibox/
 
 ### Fase 0 — Workspace & repo
 
-- [ ] 0.1 Buat folder `/storage/emulated/0/.kibox/kibox` dan `.kibox/artifacts`
-- [ ] 0.2 Buat repo private `aeeL211/kibox` dan repo publik mirror `aeeL211/kibox-mods` via `gh repo create`; branch `main`, set remote
-- [ ] 0.3 Salin plan ini ke `kibox/PLAN.md` dan draft `AGENTS.md` ke `kibox/AGENTS.md`
-- [ ] 0.4 Tulis `.gitignore` (build/, .gradle/, local.properties, artifacts, dump research), `.editorconfig`, `.clang-format`
-- [ ] 0.5 Impor sumber: `third_party/shadowhook` (identik di kedua repo), `third_party/blackbox` (mulai dari fork swlBox), `mods/boku` (dari `bokuBOX/menu`), `mods/swl` (dari `swlBox/menu`), `app` (kerangka awal dari kedua project, dirapikan di Fase 1)
-- [ ] 0.6 Commit awal bersih `chore: initialize kibox from swlBox and bokuBOX`, push `main`; repo lama tidak disentuh
-- [ ] 0.7 Buat keystore rilis Kibox dengan keytool (file sementara di luar repo), pasang 4 secrets `BOKU_*` di repo `kibox` via `gh secret set`, hapus file/jejak sementara; verifikasi `gh secret list -R aeeL211/kibox`
-- [ ] 0.8 Pastikan file Gradle wrapper & struktur modul valid (tanpa build lokal)
-- [ ] 0.9 Salin brief UI Claude (`kibox-ui-brief.zip`) ke `.kibox/briefs/` (di luar repo) agar mudah dikirim operator; brief lain menyusul bila ada UI/UX baru yang tidak sederhana
-- [ ] 0.10 Update Progress Log
+- [x] 0.1 Buat folder `/storage/emulated/0/.kibox/kibox` dan `.kibox/artifacts`
+- [x] 0.2 Buat repo private `aeeL211/kibox` dan repo publik mirror `aeeL211/kibox-mods` via `gh repo create`; branch `main`, set remote
+- [x] 0.3 Salin plan ini ke `kibox/PLAN.md` dan draft `AGENTS.md` ke `kibox/AGENTS.md`
+- [x] 0.4 Tulis `.gitignore` (build/, .gradle/, local.properties, artifacts, dump research), `.editorconfig`, `.clang-format`
+- [x] 0.5 Impor sumber: `third_party/shadowhook` (identik di kedua repo), `third_party/blackbox` (mulai dari fork swlBox), `mods/boku` (dari `bokuBOX/menu`), `mods/swl` (dari `swlBox/menu`), `app` (kerangka awal dari kedua project, dirapikan di Fase 1)
+- [x] 0.6 Commit awal bersih `chore: initialize kibox from swlBox and bokuBOX`, push `main`; repo lama tidak disentuh
+- [x] 0.7 Buat keystore rilis Kibox dengan keytool (file sementara di luar repo), pasang 4 secrets `BOKU_*` di repo `kibox` via `gh secret set`, hapus file/jejak sementara; verifikasi `gh secret list -R aeeL211/kibox`
+- [x] 0.8 Pastikan file Gradle wrapper & struktur modul valid (tanpa build lokal)
+- [x] 0.9 Salin brief UI Claude (`kibox-ui-brief.zip`) ke `.kibox/briefs/` (di luar repo) agar mudah dikirim operator; brief lain menyusul bila ada UI/UX baru yang tidak sederhana
+- [x] 0.10 Update Progress Log
 
 ### Fase 1 — Engine gabungan & host VM multi-game (tanpa mod)
 
@@ -405,3 +405,4 @@ tabel ini).
 |---|---|---|
 | 2026-12-31 | Plan | Draft plan dibuat; belum ada perubahan kode/repo |
 | 2026-12-31 | Plan | Mirror publik `kibox-mods` & strategi secrets dikunci; brief UI Claude dibuat (`kibox-ui-brief.zip`) |
+| 2026-12-31 | Build | Fase 0 selesai: workspace `.kibox/{kibox,artifacts,briefs}` terisi, repo `aeeL211/kibox` (private) + `aeeL211/kibox-mods` (public) dibuat, commit awal `917be0a` di-push, 4 secrets `BOKU_*` terpasang di repo `kibox`, brief UI disalin ke `.kibox/briefs/` |
