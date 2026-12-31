@@ -1,6 +1,7 @@
 package aeeL.kibox.ui
 
 import aeeL.kibox.R
+import android.graphics.drawable.Drawable
 
 /** The hub: every game, and the way into Komponen. */
 class HomeScreen(private val host: ScreenHost) : Screen {
@@ -8,6 +9,8 @@ class HomeScreen(private val host: ScreenHost) : Screen {
     private val empty = context.label(context.getString(R.string.home_empty), tint = R.color.text_dim)
     private val reload = context.button(context.getString(R.string.reload)) { host.actions.refresh() }
     private val games = KeyedColumn(context)
+    private val defaultIcon = context.getDrawable(android.R.drawable.sym_def_app_icon)
+    private val icons = HashMap<String, Drawable>()
 
     override val view = context.scrolling(
         context.column(
@@ -19,9 +22,10 @@ class HomeScreen(private val host: ScreenHost) : Screen {
         empty.show(state.games.isEmpty())
         reload.show(state.games.isEmpty())
         reload.enable(!state.busy)
-        games.submit(state.games, { it.id }, { ListRow(context) }) { row, game ->
+        games.submit(state.games, { it.id }, { ListRow(context, withIcon = true) }) { row, game ->
             val device =
                 if (game.deviceInstalled) R.string.device_installed else R.string.device_missing
+            row.bindIcon(iconFor(game))
             row.bind(
                 game.displayName,
                 context.lines(
@@ -52,5 +56,18 @@ class HomeScreen(private val host: ScreenHost) : Screen {
                 enabled = true
             ) { host.actions.openComponents() }
         )
+    }
+
+    private fun iconFor(game: GameCard): Drawable? {
+        if (!game.deviceInstalled) {
+            return defaultIcon
+        }
+        return icons[game.packageName] ?: try {
+            context.packageManager.getApplicationIcon(game.packageName).also {
+                icons[game.packageName] = it
+            }
+        } catch (t: Throwable) {
+            defaultIcon
+        }
     }
 }

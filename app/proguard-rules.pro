@@ -30,6 +30,10 @@
 -keep @top.niunaijun.blackreflection.annotation.BClass class * {*;}
 -keep @top.niunaijun.blackreflection.annotation.BClassName class * {*;}
 -keep @top.niunaijun.blackreflection.annotation.BClassNameNotProcess class * {*;}
+
+# Downloadable mods are compiled in Kotlin and resolve the stdlib through the
+# host classloader, so R8 must keep the Kotlin runtime in the APK.
+-keep class kotlin.** { *; }
 -keepclasseswithmembernames class * {
     @top.niunaijun.blackreflection.annotation.BField.* <methods>;
     @top.niunaijun.blackreflection.annotation.BFieldNotProcess.* <methods>;

@@ -76,6 +76,8 @@ Validation rules:
   a time globally, and activation plus settings are tracked per space.
 - `build.gradle` of each mod may `compileOnly` the host API module; it must not
   bundle the Kotlin stdlib or AndroidX (they come from the host classloader).
+  The release ProGuard keep rules retain the Kotlin runtime in the host APK so
+  Kotlin mods can resolve it through the parent classloader.
 
 ## Loading contract
 

@@ -2,14 +2,17 @@ package aeeL.kibox.ui
 
 import aeeL.kibox.R
 import android.content.Context
+import android.graphics.drawable.Drawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.format.Formatter
 import android.text.style.ForegroundColorSpan
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -162,16 +165,39 @@ fun Context.lines(vararg parts: Pair<String, Int?>): CharSequence {
     return out
 }
 
-/** Full-width tappable row: a title and dimmed detail lines. */
-class ListRow(context: Context) : Holder {
+/** Full-width tappable row: a title and dimmed detail lines, with an optional leading icon. */
+class ListRow(context: Context, withIcon: Boolean = false) : Holder {
     private val title = context.label(medium = true)
     private val detail = context.caption()
-    override val view = context.column(title, detail).apply {
+    private val icon = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setBackgroundResource(R.drawable.bg_row)
+        val inset = context.dp(3)
+        setPadding(inset, inset, inset, inset)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    private val text = context.column(title, detail)
+    override val view = (if (withIcon) {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(icon, LinearLayout.LayoutParams(context.dp(44), context.dp(44)).apply {
+                marginEnd = context.dp(12)
+            })
+            addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    } else {
+        text
+    }).apply {
         setBackgroundResource(R.drawable.bg_row)
         val p = context.dp(12)
         setPadding(p, context.dp(4), p, p)
         minimumHeight = context.dp(64)
         isFocusable = true
+    }
+
+    fun bindIcon(drawable: Drawable?) {
+        icon.setImageDrawable(drawable)
     }
 
     fun bind(
