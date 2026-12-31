@@ -78,10 +78,12 @@ Validation rules:
 2. When a game starts in a space with the mod enabled, the host loads
    `classes.dex` through `DexClassLoader` with the host classloader as parent,
    then instantiates `entry` and calls `start(ctx)`.
-3. `ctx` provides host application context for the guest process, space id,
-   package/cache directories, the loaded native library path, and an optional
-   settings snapshot. The mod loads its own `.so` with `System.load(path)`, so
-   its JNI methods bind to the mod classloader.
+3. `ctx` provides the host application context and the guest `Application`,
+   space id, package/cache directories, the loaded native library path, and the
+   effective settings snapshot and its flat file. The mod loads its own `.so`
+   with `System.load(path)`, so its JNI methods bind to the mod classloader.
+   Native-only mods (no dex) are loaded directly by the host after sha256
+   verification.
 4. Any exception, missing file, or load failure is caught and logged; launch
    continues vanilla.
 

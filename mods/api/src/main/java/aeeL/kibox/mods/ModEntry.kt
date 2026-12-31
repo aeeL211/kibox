@@ -1,5 +1,6 @@
 package aeeL.kibox.mods
 
+import android.app.Application
 import android.content.Context
 import java.io.File
 
@@ -12,6 +13,7 @@ interface ModEntry {
 /** Host-provided values a mod may read while starting inside a space. */
 class ModContext(
     val hostContext: Context,
+    val guestApplication: Application,
     val spaceId: Int,
     val modId: String,
     val versionCode: Long,

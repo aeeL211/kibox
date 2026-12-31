@@ -1,6 +1,7 @@
 package aeeL.kibox.game
 
 import aeeL.kibox.container.PlaySession
+import aeeL.kibox.mods.ModHost
 import android.app.Application
 import android.util.Log
 import top.niunaijun.blackbox.BlackBoxCore
@@ -36,6 +37,11 @@ object GameHooks {
                         PlaySession.install(host, application, game.id, userId)
                     } catch (t: Throwable) {
                         Log.e(TAG, "Play session install failed for ${game.id}: $t")
+                    }
+                    try {
+                        ModHost.startForGame(host, application, game, userId)
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Mod start failed for ${game.id}: $t")
                     }
                 }
             })
