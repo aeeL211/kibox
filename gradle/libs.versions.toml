@@ -1,0 +1,21 @@
+[versions]
+agp = "9.5.2"
+coreKtx = "1.19.1"
+activity = "1.13.0"
+lifecycle = "2.11.1"
+coroutines = "1.11.0"
+freeReflection = "3.2.2"
+junit = "4.13.2"
+
+[libraries]
+free-reflection = { group = "com.github.tiann", name = "FreeReflection", version.ref = "freeReflection" }
+core = { group = "androidx.core", name = "core", version.ref = "coreKtx" }
+core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-activity-ktx = { group = "androidx.activity", name = "activity-ktx", version.ref = "activity" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }

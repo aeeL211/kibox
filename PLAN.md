@@ -1,0 +1,407 @@
+# Kibox — Plan Induk (Gabungan swlBox + bokuBOX)
+
+> **ATURAN WAJIB:** File ini adalah plan induk dan progress tracker Kibox.
+> Setiap sesi/agent yang mengerjakan repo **wajib** memperbarui ceklis di file
+> ini (`[ ]` → `[x]`) dan menambah baris di **Progress Log** sebelum sesi
+> selesai. Jangan menandai selesai tanpa bukti (CI hijau / hasil tes / log).
+> Salinan kerja file ini di repo: `PLAN.md` (root).
+
+Status: **Fase 0 belum dimulai** (draft plan, menunggu mode build).
+
+---
+
+## 1. Keputusan yang sudah dikunci
+
+| Hal | Keputusan |
+|---|---|
+| Workspace | `/storage/emulated/0/.kibox/` dengan repo di `.kibox/kibox/` dan output di `.kibox/artifacts/` |
+| Repo | `aeeL211/kibox`, **private**, commit awal bersih (bukan merge riwayat git), monorepo |
+| Identitas app | package `aeeL.kibox`, nama **Kibox**, versi awal `1.0` / `versionCode 1000` |
+| ABI & SDK | `arm64-v8a` saja (APK, mod, komponen), `minSdk 24`, `targetSdk 28` (syarat container) |
+| Signing | Keystore yang sama dengan swlBox/bokuBOX; secrets `BOKU_KEYSTORE_B64`, `BOKU_KEYSTORE_PASS`, `BOKU_KEY_ALIAS`, `BOKU_KEY_PASS` harus ditambahkan ke repo baru |
+| Mod | Sumber di monorepo (`mods/`), **tidak dibundel di APK**, diunduh & di-update dari dalam aplikasi |
+| Kanal unduhan | Repo mirror **publik** `aeeL211/kibox-mods` (hanya paket + `mods.json`); sumber tetap di repo private `kibox` |
+| microG | Komponen unduhan (bukan di APK), untuk login Google + sinkron Play Games (save/achievement/leaderboard) |
+| Reinstall | Paket yang sudah diunduh tidak boleh diunduh ulang saat reinstall/update kibox |
+| Game | Boku Boku (`com.pixticle.bokuboku`), Stick War: Legacy (`com.maxgames.stickwarlegacy`); Beach Buggy Racing 2 ditambahkan nanti |
+| Bahasa | Chat dengan operator: Indonesia. Kode, komentar, dokumen, commit, CI: Inggris |
+
+## 2. Keputusan terbuka (butuh operator)
+
+1. **Kanal unduhan publik — diputuskan.** Repo `kibox` private, jadi CI
+   mem-publish paket + index (`mods.json`) ke repo mirror publik
+   `aeeL211/kibox-mods` yang hanya berisi artefak. Sumber tetap di repo
+   private.
+2. **Secrets signing — diputuskan: agent yang memasang.** GitHub tidak
+   mengizinkan membaca nilai secrets lama dari repo swlBox/bokuBOX. Karena
+   `aeeL.kibox` adalah package baru (tidak perlu update di atas app lama),
+   agent membuat keystore rilis khusus Kibox sekali (keytool), lalu memasang
+   4 secrets `BOKU_*` di repo `aeeL211/kibox` via `gh secret set` tanpa
+   menulis nilai keystore/password ke repo, log, atau chat. Bila operator mau
+   memakai keystore lama, operator cukup menyediakan file + password-nya.
+3. **Batas "reinstall".** Default: update/pasang-ulang APK di atas instalasi
+   lama (data & cache bertahan). Untuk bertahan setelah *uninstall total*,
+   sediakan mirror cache di `/storage/emulated/0/Kibox/packages/` (opt-in,
+   butuh izin all-files access) — lihat §3.6.
+4. **Versi microG yang di-pin** dan persetujuan unduhan >30 MB di CI/operator.
+5. **Mulai BBR2** setelah APK Beach Buggy Racing 2 tersedia di perangkat.
+
+## 3. Arsitektur
+
+### 3.1 Peta komponen
+
+| Bagian | Isi | Lokasi |
+|---|---|---|
+| Host app (di APK) | UI launcher, game catalog, multi-space, playtime | `app/` |
+| Engine container | `libkibox.so` = Bcore (NewBlackbox hasil merge) | `app/` native + `third_party/blackbox/` |
+| Mod runtime host | callback game start, loader dex+so, settings schema, logging | `app/` |
+| Package manager host | download manager, verifikasi sha256, cache paket, index updater | `app/` |
+| Mod boku | hook native + UI menu dalam game | `mods/boku/` → `boku-<ver>.kmod` |
+| Mod swl | hook native + skema setting (tanpa UI) | `mods/swl/` → `swl-<ver>.kmod` |
+| Komponen microG | APK microG yang sudah dipangkas arm64 + re-sign | pipeline CI → `gms-<ver>.kzip` |
+| Index unduhan | daftar mod + komponen + versi + sha256 | kanal publik (§2.1) |
+| ShadowHook | vendored (identik di kedua repo lama) | `third_party/shadowhook/` |
+
+### 3.2 Prinsip inti
+
+- Tanpa mod terpasang, Kibox adalah VM multi-space biasa: clone & jalankan game
+  vanilla. Tidak ada fitur mod khusus yang tertanam di APK.
+- Engine selalu di dalam APK; mod & komponen diunduh. Update mod tidak butuh
+  update/reinstall Kibox.
+- Fail-safe: mod hilang, rusak, atau error → game tetap jalan vanilla (error
+  dicatat ke log).
+- Isolasi per ruang (space): data game, setting mod, status aktif, dan playtime
+  tidak bocor antar ruang. File milik launcher disimpan di luar folder ruang.
+- Semua biner hanya `arm64-v8a`.
+
+### 3.3 Model game × space
+
+Model lama: 1 game per APK, `SpaceInfo` = user BlackBox + status clone game itu.
+
+Model baru:
+- `GameCatalog`: daftar `GameInfo(id, packageName, displayName, modId)`.
+  Isi awal: `boku`, `swl`. Entri baru (BBR2) cukup tambah data + dokumentasi.
+- Space tetap = user BlackBox (id 0 = Default, tidak bisa dihapus). Nama space
+  global untuk semua game.
+- Status clone = pasangan `(gameId, spaceId)`: `isInstalled(game, space)`.
+- Playtime & setting mod = pasangan `(gameId, spaceId)`.
+- Sebelum launch game X di space S: hentikan proses guest game/space lain
+  (pool slot proses proxy dipakai bersama semua game), clone/update game X di
+  S bila perlu, lalu buka.
+- Layout penyimpanan mengikuti yang lama: data external
+  `Android/data/aeeL.kibox/files` (space n → `spaces/n/files`), OBB di
+  `Android/obb/aeeL.kibox` (space n → `spaces/n`), data internal user n di box.
+  File milik launcher (log, database paket, setting host) ada di root
+  `Android/data/aeeL.kibox/files/` dan tidak pernah ikut tersalin/terhapus
+  oleh operasi space.
+
+### 3.4 Format paket mod (`.kmod`)
+
+Zip berisi:
+
+```
+mod.json
+classes.dex                 # opsional (boku: UI menu); swl: tidak ada
+lib/arm64-v8a/lib<id>mod.so # hook mod + ShadowHook statis (tanpa Bcore)
+assets/...                  # opsional (font/ikon)
+```
+
+Contoh `mod.json`:
+
+```json
+{
+  "schema": 1,
+  "id": "swl",
+  "name": "SWL Mod",
+  "game": "com.maxgames.stickwarlegacy",
+  "versionCode": 1100,
+  "versionName": "1.1",
+  "minKiboxVersion": 1000,
+  "abi": "arm64-v8a",
+  "native": "lib/arm64-v8a/libswlmod.so",
+  "dex": null,
+  "entry": "aeeL.mods.swl.Entry",
+  "settings": [
+    {"type": "toggle", "key": "free_iap", "label": "Pembelian gratis", "default": true},
+    {"type": "number", "key": "control_all_mode", "label": "Mode kontrol semua unit",
+     "min": 0, "max": 1, "step": 1, "default": 0}
+  ],
+  "files": {
+    "lib/arm64-v8a/libswlmod.so": "<sha256>"
+  }
+}
+```
+
+Aturan:
+- `versionCode` mod naik tiap rilis; index menyimpan `sha256` paket + ukuran.
+- Entry class mengimplementasikan kontrak host `aeeL.kibox.mods.ModEntry`
+  (`fun start(ctx: ModContext)`), dimuat via `DexClassLoader` dengan parent
+  classloader host (mod compile `compileOnly` terhadap API host; Kotlin
+  runtime & AndroidX ikut host).
+- Mod memuat `.so`-nya sendiri via `System.load(path)`; native method JNI
+  terikat ke classloader dex mod.
+- `settings` opsional: schema dirender generik oleh layar Settings Kibox dan
+  ditulis atomik per space ke file yang dibaca native mod. Boku tidak memakai
+  ini (settingnya di menu dalam game, SharedPreferences guest per space).
+- Verifikasi: sha256 paket dari index → ekstrak → cocokkan `files` → baru aktif.
+
+### 3.5 Format komponen (`.kzip`) dan microG
+
+```
+component.json
+apks/gmscore.apk      # microG, hanya lib arm64-v8a, di-zipalign+re-sign BOKU
+LICENSE, NOTICE       # kepatuhan lisensi microG
+```
+
+`component.json`: `id: "gms"`, `name`, `versionCode/versionName` (versi
+microG), `minKiboxVersion`, daftar `apks` (`package`, `file`, `sha256`),
+`files`.
+
+Pipeline CI komponen:
+1. Versi microG di-pin di repo (URL + sha256) yang mendukung Play Games
+   (achievements, leaderboard, snapshot).
+2. Unduh APK microG (minta persetujuan operator bila >30 MB).
+3. Buang `lib/` selain `arm64-v8a`, zipalign, tanda tangani ulang dengan
+   keystore BOKU, kemas `.kzip` + lisensi.
+4. Publikasikan ke kanal publik + entri index. APK Kibox tidak berubah ukuran.
+
+Sisi host:
+- Layar **Komponen**: status, unduh/perbarui, lalu **Pasang ke ruang** per
+  space via `BlackBoxCore.installPackageAsUser(File apk, spaceId)`; hapus via
+  `uninstallPackageAsUser("com.google.android.gms", spaceId)`.
+- Saat game dibuka di space yang punya microG terpasang/aktif, host pastikan
+  paket microG masih terpasang sebelum launch.
+- Engine: port proxy GMS dari fork boku (AuthenticationProxy,
+  GoogleAccountManagerProxy, GmsProxy) ke Bcore gabungan; pembersih GMS lama
+  dari swlBox tidak dipakai (kibox paket baru, tidak ada clone lama).
+- Login Google dilakukan di dalam ruang lewat microG; Play Games login dari
+  game diteruskan ke microG.
+- **Catatan risiko microG:** dukungan Play Games microG masih baru. Issue
+  diketahui (microg/GmsCore#3493): game yang belum pernah punya data Play
+  Games di akun asli bisa gagal/loop saat login; solusi sementara: inisialisasi
+  data game sekali di perangkat dengan Play Games asli, lalu login microG.
+  Wajib diuji nyata di perangkat dan didokumentasikan di README.
+
+### 3.6 Index, unduhan, cache, dan perilaku reinstall
+
+Index `mods.json` di kanal publik (di-generate CI):
+
+```json
+{
+  "schema": 1,
+  "mods": [
+    {"id": "boku", "game": "com.pixticle.bokuboku", "versionCode": 1500,
+     "versionName": "1.5", "url": "<https-url>", "size": 123456,
+     "sha256": "<hex>", "minKiboxVersion": 1000, "notes": "..."}
+  ],
+  "components": [
+    {"id": "gms", "versionCode": 241735000, "versionName": "...",
+     "url": "<https-url>", "size": 23456789, "sha256": "<hex>",
+     "minKiboxVersion": 1000, "notes": "..."}
+  ]
+}
+```
+
+Perilaku:
+- Cek update manual (tombol) + cek otomatis saat layar utama dibuka
+  (di-throttle); tidak ada auto-install diam-diam; tampilkan badge update.
+- Unduh ke file sementara → verifikasi ukuran + sha256 → rename atomik ke
+  cache paket → ekstrak ke `context.filesDir/mods/<id>/<versionCode>/`
+  (eksekusi `.so`/dex dari internal storage; targetSdk 28 mengizinkan).
+- Cache arsip paket (bukan hasil ekstrak):
+  1. `Android/data/aeeL.kibox/files/packages/` — bertahan saat update /
+     pasang-ulang APK (signature sama), tidak pernah dihapus operasi space.
+  2. Opsional `/storage/emulated/0/Kibox/packages/` — bertahan walau
+     uninstall total, aktif bila izin all-files access diberikan; host memindai
+     kedua root saat start.
+- Reinstall/update Kibox: host memindai cache, verifikasi sha256, daftarkan
+  paket tanpa jaringan; state terpasang + setting (di data host yang bertahan)
+  dipakai lagi → **tidak ada unduhan ulang**.
+- Satu versi aktif per `id` mod secara global; aktif/nonaktif + setting per
+  space. Versi lama dihapus setelah update sukses (kecuali sedang dipakai
+  proses berjalan).
+
+### 3.7 Merge engine (Bcore)
+
+- Basis: `third_party/blackbox` dari swlBox (lebih baru: NativeLibraryHook,
+  AssetManagerHook, dukungan split APK).
+- Port dari bokuBOX: file proxy GMS/akun Google + perubahan yang relevan untuk
+  microG; review tiap file yang berbeda (daftar diff sudah dicek: BlackBoxCore,
+  GmsCore/GmsProxy, BPackageManagerService, ActivityStack, BActivityThread,
+  dll).
+- Hapus `cleanupLegacyGms` / jalur uninstall GMS; kibox tidak punya clone lama.
+- Rename makro rilis (`SWL_RELEASE`/`BOKU_RELEASE` → `KIBOX_RELEASE`), nama
+  library `kibox`, `NativeCore` memuat `libkibox.so`.
+- `libkibox.so` = Bcore saja (tanpa ShadowHook). Tiap mod `.so` menautkan
+  ShadowHook statis sendiri; satu proses hanya memuat mod game yang berjalan.
+- Export map host: `JNI_OnLoad` + method JNI host yang perlu.
+
+### 3.8 Struktur repo
+
+```
+kibox/
+├─ app/                        # aplikasi host Kibox
+├─ mods/
+│  ├─ api/                     # kontrak mod runtime (compileOnly untuk mod)
+│  ├─ boku/                    # mod boku (native + UI menu) -> .kmod
+│  └─ swl/                     # mod swl (native + schema) -> .kmod
+├─ third_party/
+│  ├─ blackbox/                # Bcore gabungan
+│  └─ shadowhook/
+├─ docs/                       # MOD_PACKAGE.md, COMPONENTS.md, ADDING_GAME.md
+├─ .github/workflows/          # build.yml, publish.yml, component.yml
+├─ PLAN.md                     # salinan plan ini (wajib di-update)
+├─ AGENTS.md
+├─ README.md
+├─ build.gradle, settings.gradle, gradle.properties, gradlew, gradle/
+└─ .gitignore, .editorconfig, .clang-format
+```
+
+### 3.9 CI/CD
+
+- `build.yml` (push `main`): jalankan unit test + `:app:assembleRelease`,
+  upload artifact `kibox-apk`, publish release `ci-latest` (pola swlBox).
+- `publish.yml` (perubahan `mods/` atau manual): build `boku-*.kmod` dan
+  `swl-*.kmod` (Kotlin → d8 `classes.dex`, CMake `.so`, generate `mod.json`,
+  zip, sha256), update `mods.json`, unggah ke kanal publik (§2.1).
+- `component.yml` (manual/perubahan konfigurasi): bangun `.kzip` microG,
+  update `mods.json`.
+- Signing hanya dari secrets `BOKU_*`; tidak ada fallback debug untuk rilis.
+- Semua build di GitHub Actions; tidak ada Gradle/NDK lokal.
+
+### 3.10 UI Kibox (gaya terminal yang sudah ada)
+
+- **Beranda**: daftar game (nama, status terpasang, jumlah space, versi mod,
+  badge update) + pintu ke **Komponen**.
+- **Halaman game**: daftar space, tombol utama buka game, buat/hapus space,
+  salin data, playtime, panel mod (status, Unduh/Perbarui/Hapus, toggle aktif
+  per space, setting dari schema).
+- **Halaman Komponen**: microG — status, unduh/perbarui, pasang/hapus per
+  space, catatan kompatibilitas Play Games.
+- Ikon & tema baru Kibox (tanpa branding lama/BlackBox di permukaan pengguna),
+  tetap mirror gaya XML yang ada, portrait + landscape.
+
+---
+
+## 4. Fase & ceklis progress
+
+### Fase 0 — Workspace & repo
+
+- [ ] 0.1 Buat folder `/storage/emulated/0/.kibox/kibox` dan `.kibox/artifacts`
+- [ ] 0.2 Buat repo private `aeeL211/kibox` dan repo publik mirror `aeeL211/kibox-mods` via `gh repo create`; branch `main`, set remote
+- [ ] 0.3 Salin plan ini ke `kibox/PLAN.md` dan draft `AGENTS.md` ke `kibox/AGENTS.md`
+- [ ] 0.4 Tulis `.gitignore` (build/, .gradle/, local.properties, artifacts, dump research), `.editorconfig`, `.clang-format`
+- [ ] 0.5 Impor sumber: `third_party/shadowhook` (identik di kedua repo), `third_party/blackbox` (mulai dari fork swlBox), `mods/boku` (dari `bokuBOX/menu`), `mods/swl` (dari `swlBox/menu`), `app` (kerangka awal dari kedua project, dirapikan di Fase 1)
+- [ ] 0.6 Commit awal bersih `chore: initialize kibox from swlBox and bokuBOX`, push `main`; repo lama tidak disentuh
+- [ ] 0.7 Buat keystore rilis Kibox dengan keytool (file sementara di luar repo), pasang 4 secrets `BOKU_*` di repo `kibox` via `gh secret set`, hapus file/jejak sementara; verifikasi `gh secret list -R aeeL211/kibox`
+- [ ] 0.8 Pastikan file Gradle wrapper & struktur modul valid (tanpa build lokal)
+- [ ] 0.9 Salin brief UI Claude (`kibox-ui-brief.zip`) ke `.kibox/briefs/` (di luar repo) agar mudah dikirim operator; brief lain menyusul bila ada UI/UX baru yang tidak sederhana
+- [ ] 0.10 Update Progress Log
+
+### Fase 1 — Engine gabungan & host VM multi-game (tanpa mod)
+
+- [ ] 1.1 Merge Bcore: basis swlBox + port proxy GMS/akun dari bokuBOX; hapus cleanup GMS; rename makro ke `KIBOX_RELEASE`
+- [ ] 1.2 Bangun `libkibox.so` (Bcore saja), rename `NativeCore` load `kibox`, export map host
+- [ ] 1.3 Kerangka app `aeeL.kibox` ("Kibox", 1.0/1000): `App.kt`, manifest, `BoxClientConfiguration`, tema/ikon/string/net security config
+- [ ] 1.4 Gabung container: split APK + NativeLibraryHook (swlBox) + salin data + playtime; parameterisasi game (hapus `Game.current` tunggal)
+- [ ] 1.5 `GameCatalog` + `GameInfo` (boku, swl); status clone per `(game, space)`; stop semua proses guest game/space lain sebelum launch
+- [ ] 1.6 Playtime per `(game, space)` + penyimpanan & unit test
+- [ ] 1.7 UI beranda + halaman game + space + salin data + playtime (integrasikan hasil brief UI Claude dari `.kibox/briefs/kibox-ui-brief.zip` dengan state/kontrak nyata)
+- [ ] 1.8 Unit test lama ikut pindah + test baru (catalog, playtime, space)
+- [ ] 1.9 `build.yml` hijau: test + `assembleRelease`, artifact `kibox-apk`, release `ci-latest`
+- [ ] 1.10 Verifikasi perangkat: Boku & SWL clone + jalan vanilla di Default & space tambahan, salin data, hapus space; log sehat
+- [ ] 1.11 Update Progress Log
+
+### Fase 2 — Pipeline mod, runtime, unduhan
+
+- [ ] 2.1 Tulis `docs/MOD_PACKAGE.md` + skema index
+- [ ] 2.2 `mods/api`: kontrak `ModEntry`/`ModContext` + parser/validator `mod.json`
+- [ ] 2.3 `ModHost`: dispatch lifecycle per game, state aktif per space, loader `DexClassLoader` + `System.load`, fail-safe, log
+- [ ] 2.4 Port mod boku ke `mods/boku`: buang Bcore dari `.so`, entry class baru, assets, build `classes.dex` (d8) + task paket `.kmod`
+- [ ] 2.5 Port mod swl ke `mods/swl`: `.so` mandiri, schema setting di `mod.json`, file setting per space diteruskan ke native
+- [ ] 2.6 Workflow `publish.yml`: build `.kmod`, sha256, update `mods.json`, publikasi ke kanal publik (§2.1)
+- [ ] 2.7 Host: `PackageStore` + download manager + cache (scan cache saat start tanpa jaringan, verifikasi sha256)
+- [ ] 2.8 UI panel mod (Unduh/Perbarui/Hapus, toggle per space) + renderer setting generik
+- [ ] 2.9 Tes manual: tanpa mod = VM vanilla; unduh mod; menu boku jalan; setting swl jalan; update mod versi uji tanpa reinstall kibox; reinstall APK kibox → tidak unduh ulang; mode pesawat dengan cache tetap jalan; paket korup ditolak
+- [ ] 2.10 Update Progress Log
+
+### Fase 3 — Komponen microG & Play Games
+
+- [ ] 3.1 Pin versi microG yang mendukung Play Games (achievements/leaderboard/snapshot) + catatan lisensi
+- [ ] 3.2 Workflow komponen: unduh APK microG (persetujuan operator bila >30 MB), pangkas non-arm64, zipalign + re-sign BOKU, kemas `.kzip` + lisensi, update index
+- [ ] 3.3 Pastikan proxy GMS hasil merge Bcore bekerja dengan microG (tanpa cleanup GMS)
+- [ ] 3.4 Host: `ComponentStore`, pasang/hapus microG per space via `installPackageAsUser(File, spaceId)`, layar Komponen, auto-ensure saat launch
+- [ ] 3.5 Tes manual: pasang microG ke space, login akun Google, Play Games login di Boku & SWL, verifikasi save/achievement tersinkron; catat perilaku + caveat #3493
+- [ ] 3.6 Verifikasi APK tetap kecil (microG tidak ada di APK) & komponen tidak diunduh ulang saat reinstall
+- [ ] 3.7 Update Progress Log
+
+### Fase 4 — Beach Buggy Racing 2 & game berikutnya (ditunda)
+
+- [ ] 4.1 Tulis `docs/ADDING_GAME.md` (cara tambah entri catalog, mod opsional)
+- [ ] 4.2 Saat APK BBR2 tersedia: tambah `GameInfo` (package diverifikasi dari APK terpasang), tes clone + jalan vanilla
+- [ ] 4.3 Buat paket mod BBR2 setelah mod-nya dibuat
+- [ ] 4.4 Update Progress Log
+
+### Fase 5 — Rilis & perapian
+
+- [ ] 5.1 `README.md` kontrak pengguna (fitur, cara pakai, batasan microG, izin)
+- [ ] 5.2 Bersihkan sisa nama/branding lama; cek label, ikon, teks pengguna
+- [ ] 5.3 Audit ukuran APK: hanya `arm64-v8a`, tanpa mod/microG di dalam APK
+- [ ] 5.4 Matriks regresi final: 2 game × vanilla/mod × Default/space tambahan × update × reinstall × microG
+- [ ] 5.5 Tag rilis `v1.0` + artifact final di `.kibox/artifacts`
+- [ ] 5.6 Update Progress Log
+
+---
+
+## 5. Definisi selesai (acceptance)
+
+- Kibox bisa clone & menjalankan Boku Boku dan Stick War: Legacy vanilla di
+  Default dan space tambahan, dengan salin data, playtime, dan isolasi tetap
+  seperti project lama.
+- Tanpa paket mod terpasang tidak ada fitur/hook mod di APK; APK hanya berisi
+  host + engine.
+- Mod boku dan swl diunduh dari dalam Kibox, terverifikasi sha256, aktif hanya
+  di space yang dipilih, dan bisa di-update tanpa reinstall Kibox.
+- Reinstall/update APK Kibox (signature sama) tidak mengunduh ulang paket yang
+  sudah ada di cache; tanpa jaringan, paket cache tetap bisa dipakai.
+- Komponen microG bisa diunduh sekali, dipasang per space, dan login Play
+  Games + sinkron save/achievement berfungsi (dengan caveat #3493
+  terdokumentasi).
+- Semua build dan rilis lewat CI hijau; hanya `arm64-v8a`; tidak ada secrets
+  di repo; `PLAN.md` ter-update.
+
+## 6. Risiko & catatan teknis
+
+- **Repo private vs unduhan:** wajib kanal publik untuk index/paket (§2.1).
+- **microG Play Games:** fitur baru & ada bug game data baru (#3493); login
+  butuh WebView/akun Google di dalam ruang; harus diuji di perangkat nyata.
+- **Lisensi microG:** redistribusi APK modifikasi (pangkas ABI + re-sign)
+  harus ikut lisensi/notice dan tautan sumber.
+- **targetSdk 28** dipertahankan agar container & pemuatan dex/.so dari
+  storage app tetap jalan; app ini memang tidak untuk Play Store.
+- **Split APK** game (SWL) sudah ditangani fork swlBox; pastikan ikut terbawa.
+- **Cache setelah uninstall total:** hanya bertahan bila mirror folder publik
+  (§3.6) diaktifkan dengan izin all-files access.
+- **Merge Bcore:** dua fork sudah berbeda; regresi container harus diuji ulang
+  (split, file redirect, GMS proxy, stop task).
+
+## 7. Brief UI untuk Claude
+
+Brief dibuat untuk pekerjaan UI/UX yang tidak sederhana (butuh layar/desain
+baru) dan dikemas sebagai zip berisi `BRIEF.md` + kontrak + hanya file
+referensi yang diperlukan, agar operator tinggal mengirim zip ke Claude.
+
+| Brief | Lokasi | Isi | Status |
+|---|---|---|---|
+| Host UI Kibox (beranda multi-game, halaman game + panel mod + setting schema, halaman Komponen microG) | `~/.opencode/plan/kibox-ui-brief.zip` (sumber: `~/.opencode/plan/briefs/kibox-ui-brief/`) | `BRIEF.md`, `contract/data-model.md`, referensi `LauncherActivity`/`SpacesViewModel` swl+boku, `Terminal.kt`, model space/playtime/setting, resource UI terpilih | Siap dikirim; hasil diintegrasikan di Fase 1.7/2.8/3.4 |
+
+Aturan brief berikutnya: hanya sertakan file yang benar-benar diperlukan
+Claude + `BRIEF.md`, kemas `.zip`, simpan di `.kibox/briefs/` (dan catat di
+tabel ini).
+
+## 8. Progress Log
+
+| Tanggal | Sesi | Perubahan / hasil |
+|---|---|---|
+| 2026-12-31 | Plan | Draft plan dibuat; belum ada perubahan kode/repo |
+| 2026-12-31 | Plan | Mirror publik `kibox-mods` & strategi secrets dikunci; brief UI Claude dibuat (`kibox-ui-brief.zip`) |

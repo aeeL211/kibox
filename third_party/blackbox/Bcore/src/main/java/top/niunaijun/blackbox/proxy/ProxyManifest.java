@@ -1,0 +1,57 @@
+package top.niunaijun.blackbox.proxy;
+
+import java.util.Locale;
+
+import top.niunaijun.blackbox.BlackBoxCore;
+
+
+public class ProxyManifest {
+    // The box runs one game, so four process slots cover it with headroom.
+    // AndroidManifest.xml declares P0..P3 for every proxy type; raising this
+    // value without adding the matching declarations crashes at allocation.
+    public static final int FREE_COUNT = 4;
+
+    public static boolean isProxy(String msg) {
+        return getBindProvider().equals(msg) || msg.contains("proxy_content_provider_");
+    }
+
+    public static String getBindProvider() {
+        return BlackBoxCore.getHostPkg() + ".swl.SystemCallProvider";
+    }
+
+    public static String getProxyAuthorities(int index) {
+        return String.format(Locale.CHINA, "%s.proxy_content_provider_%d", BlackBoxCore.getHostPkg(), index);
+    }
+
+    public static String getProxyPendingActivity(int index) {
+        return String.format(Locale.CHINA, "top.niunaijun.blackbox.proxy.ProxyPendingActivity$P%d", index);
+    }
+
+    public static String getProxyActivity(int index) {
+        return String.format(Locale.CHINA, "top.niunaijun.blackbox.proxy.ProxyActivity$P%d", index);
+    }
+
+    public static String TransparentProxyActivity(int index) {
+        return String.format(Locale.CHINA, "top.niunaijun.blackbox.proxy.TransparentProxyActivity$P%d", index);
+    }
+
+    public static String getProxyService(int index) {
+        return String.format(Locale.CHINA, "top.niunaijun.blackbox.proxy.ProxyService$P%d", index);
+    }
+
+    public static String getProxyJobService(int index) {
+        return String.format(Locale.CHINA, "top.niunaijun.blackbox.proxy.ProxyJobService$P%d", index);
+    }
+
+    public static String getProxyFileProvider() {
+        return BlackBoxCore.getHostPkg() + ".swl.FileProvider";
+    }
+
+    public static String getProxyReceiver() {
+        return BlackBoxCore.getHostPkg() + ".stub_receiver";
+    }
+
+    public static String getProcessName(int bPid) {
+        return BlackBoxCore.getHostPkg() + ":p" + bPid;
+    }
+}

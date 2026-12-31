@@ -1,0 +1,54 @@
+// The bokuLGL menu compiled into the box. The sources are a pinned snapshot of
+// aeeL211/bokuLGL under src/main/, so the box builds without a second repository.
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = 'aeeL.mods'
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
+    // The box pins one NDK for every module; CI installs exactly this one.
+    ndkVersion = "30.0.16248370"
+
+    defaultConfig {
+        // libboku.so and the IL2CPP API need Android 7.0.
+        minSdk = 24
+        // bokuLGL ships one ABI, and the game does too.
+        ndk {
+            abiFilters.add('arm64-v8a')
+        }
+        externalNativeBuild {
+            cmake {
+                arguments.add("-DBOKU_BUILD_COMMIT=" +
+                        (project.findProperty("BOKU_BUILD_COMMIT") ?: "dev"))
+            }
+        }
+    }
+
+    // aeeL.mods.BuildConfig.DEBUG drives logcat and the log header.
+    buildFeatures {
+        buildConfig = true
+    }
+
+    sourceSets {
+        main {
+            // The snapshot keeps Kotlin next to Java; AGP's built-in Kotlin
+            // source set has to be pointed at that tree explicitly.
+            kotlin.directories.add("$projectDir/src/main/java")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("$projectDir/src/main/jni/CMakeLists.txt")
+            // CI installs this exact CMake; the newest one in the SDK repo.
+            version = '4.1.2'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}

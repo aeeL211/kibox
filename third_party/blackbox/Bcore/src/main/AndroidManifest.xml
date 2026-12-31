@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Components the container must declare up front.
+
+    Android only starts components that exist in the installed manifest, and a
+    cloned game keeps its own class names. The box therefore declares a fixed
+    number of proxy slots (P0-P3) for every kind of component a guest can use;
+    at runtime the engine maps a guest process to one slot. Four slots are
+    enough for the game process and its helper processes.
+
+    Nothing here is app-facing. The launcher entry point lives in app/.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The guest brings its own permissions through the merged app manifest. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <application
+        android:usesCleartextTraffic="true">
+
+        <!-- Server process: the binder services every guest talks to. -->
+        <provider
+            android:name="top.niunaijun.blackbox.core.system.SystemCallProvider"
+            android:authorities="${applicationId}.swl.SystemCallProvider"
+            android:exported="false"
+            android:process="@string/black_box_service_name" />
+
+        <!-- The daemon receives onTaskRemoved and kills every guest process,
+             then stops itself. Do not set stopWithTask here: that flag skips
+             the callback. -->
+        <service
+            android:name="top.niunaijun.blackbox.core.system.DaemonService"
+            android:exported="false"
+            android:process="@string/black_box_service_name" />
+
+        <receiver
+            android:name=".proxy.ProxyBroadcastReceiver"
+            android:exported="true"
+            android:process="@string/black_box_service_name">
+            <intent-filter>
+                <action android:name="${applicationId}.stub_receiver" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name=".fake.provider.FileProvider"
+            android:authorities="${applicationId}.swl.FileProvider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/filepath" />
+        </provider>
+
+        <!-- Guest activities, one slot per process. Stick War: Legacy is a
+             landscape game, so the proxy slots start in sensor landscape
+             rather than inheriting the launcher's portrait orientation. -->
+        <activity
+            android:name=".proxy.ProxyActivity$P0"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p0"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@style/BTheme" />
+        <activity
+            android:name=".proxy.ProxyActivity$P1"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p1"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@style/BTheme" />
+        <activity
+            android:name=".proxy.ProxyActivity$P2"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p2"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@style/BTheme" />
+        <activity
+            android:name=".proxy.ProxyActivity$P3"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p3"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@style/BTheme" />
+
+        <!-- Guest activities that ask for a transparent window. -->
+        <activity
+            android:name=".proxy.TransparentProxyActivity$P0"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p0"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@android:style/Theme.Translucent" />
+        <activity
+            android:name=".proxy.TransparentProxyActivity$P1"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p1"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@android:style/Theme.Translucent" />
+        <activity
+            android:name=".proxy.TransparentProxyActivity$P2"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p2"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@android:style/Theme.Translucent" />
+        <activity
+            android:name=".proxy.TransparentProxyActivity$P3"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="true"
+            android:process=":p3"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}"
+            android:theme="@android:style/Theme.Translucent" />
+
+        <!-- Placeholder the engine uses while a guest activity is being built. -->
+        <activity
+            android:name=".proxy.ProxyPendingActivity$P0"
+            android:exported="true"
+            android:process=":p0"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent" />
+        <activity
+            android:name=".proxy.ProxyPendingActivity$P1"
+            android:exported="true"
+            android:process=":p1"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent" />
+        <activity
+            android:name=".proxy.ProxyPendingActivity$P2"
+            android:exported="true"
+            android:process=":p2"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent" />
+        <activity
+            android:name=".proxy.ProxyPendingActivity$P3"
+            android:exported="true"
+            android:process=":p3"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent" />
+
+        <!-- Guest started and bound services. They stop with the launcher task,
+             so swiping the task away leaves nothing running in the box. -->
+        <service
+            android:name=".proxy.ProxyService$P0"
+            android:exported="true"
+            android:process=":p0"
+            android:stopWithTask="true" />
+        <service
+            android:name=".proxy.ProxyService$P1"
+            android:exported="true"
+            android:process=":p1"
+            android:stopWithTask="true" />
+        <service
+            android:name=".proxy.ProxyService$P2"
+            android:exported="true"
+            android:process=":p2"
+            android:stopWithTask="true" />
+        <service
+            android:name=".proxy.ProxyService$P3"
+            android:exported="true"
+            android:process=":p3"
+            android:stopWithTask="true" />
+
+        <!-- Guest content providers, one authority per slot. -->
+        <provider
+            android:name=".proxy.ProxyContentProvider$P0"
+            android:authorities="${applicationId}.proxy_content_provider_0"
+            android:exported="true"
+            android:process=":p0" />
+        <provider
+            android:name=".proxy.ProxyContentProvider$P1"
+            android:authorities="${applicationId}.proxy_content_provider_1"
+            android:exported="true"
+            android:process=":p1" />
+        <provider
+            android:name=".proxy.ProxyContentProvider$P2"
+            android:authorities="${applicationId}.proxy_content_provider_2"
+            android:exported="true"
+            android:process=":p2" />
+        <provider
+            android:name=".proxy.ProxyContentProvider$P3"
+            android:authorities="${applicationId}.proxy_content_provider_3"
+            android:exported="true"
+            android:process=":p3" />
+
+        <!-- Guest JobScheduler jobs. -->
+        <service
+            android:name=".proxy.ProxyJobService$P0"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":p0"
+            android:stopWithTask="true" />
+        <service
+            android:name=".proxy.ProxyJobService$P1"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":p1"
+            android:stopWithTask="true" />
+        <service
+            android:name=".proxy.ProxyJobService$P2"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":p2"
+            android:stopWithTask="true" />
+        <service
+            android:name=".proxy.ProxyJobService$P3"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":p3"
+            android:stopWithTask="true" />
+
+    </application>
+</manifest>

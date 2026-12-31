@@ -1,0 +1,2 @@
+# Google C++ style for the sources we own. Applied by .github/workflows/format.yml.
+BasedOnStyle: Google

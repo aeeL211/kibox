@@ -1,0 +1,43 @@
+// The SWL menu compiled into the box. Native hooks and the container engine
+// share one library, libswl.so.
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = 'aeeL.mods'
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
+    // The box pins one NDK for every module; CI installs exactly this one.
+    ndkVersion = "30.0.16248370"
+
+    defaultConfig {
+        // libswl.so and the IL2CPP API need Android 7.0.
+        minSdk = 24
+        // libswl.so ships one ABI, and the game is arm64 only.
+        ndk {
+            abiFilters.add('arm64-v8a')
+        }
+    }
+
+    sourceSets {
+        main {
+            // Kotlin sources live next to Java; AGP's built-in Kotlin source
+            // set has to be pointed at that tree explicitly.
+            kotlin.directories.add("$projectDir/src/main/java")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("$projectDir/src/main/jni/CMakeLists.txt")
+            // CI installs this exact CMake; the newest one in the SDK repo.
+            version = '4.1.2'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}

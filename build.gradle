@@ -1,0 +1,26 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        // AGP 9 compiles Kotlin on its own. Pinning the compiler here keeps the
+        // language and the standard library on the newest stable release instead
+        // of the older one AGP bundles.
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21"
+    }
+}
+
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
+}
+
+ext {
+    compileSdkVersion = 37
+    compileSdkMinor = 2
+    // Pinned on purpose: the container still relies on the pre-scoped-storage
+    // rules and the legacy foreground service behaviour.
+    targetSdkVersion = 28
+    minSdk = 24
+}

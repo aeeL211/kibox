@@ -1,0 +1,93 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'top.niunaijun.blackbox'
+
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
+
+    aidlPackagedList.add("android/app/IServiceConnection.aidl")
+    aidlPackagedList.add("android/accounts/IAccountManagerResponse.aidl")
+    buildFeatures {
+        aidl = true
+        prefab = true
+        // Slog reads BuildConfig.DEBUG to drop verbose/debug logging in release.
+        buildConfig = true
+    }
+    defaultConfig {
+        minSdk = rootProject.ext.minSdk
+
+        consumerProguardFiles "consumer-rules.pro"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.compilerArgs << "-Xlint:-deprecation" << "-Xlint:-unchecked" << "-Xlint:-rawtypes"
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+        warningsAsErrors = false
+        disable.addAll(["UnusedResources", "RestrictedApi"])
+        checkOnly.addAll(["NewApi", "InlinedApi"])
+    }
+}
+
+
+// The AIDL tool copies its command line into a "Using:" comment in every
+// generated Java file. A Windows path there contains backslashes that javac
+// reads as unicode escapes, so the line is stripped right before compilation.
+// The output directory is captured at configuration time so the action never
+// touches `project`, which keeps the configuration cache happy.
+def aidlOutputRoot = layout.buildDirectory.dir("generated/aidl_source_output_dir")
+tasks.withType(JavaCompile).configureEach {
+    if (!name.contains("JavaWithJavac"))
+        return
+    def outputRoot = aidlOutputRoot
+    doFirst {
+        def root = outputRoot.get().asFile
+        if (!root.exists())
+            return
+        root.eachFileRecurse { f ->
+            if (f.name.endsWith('.java')) {
+                def content = f.text
+                if (content.contains(' * Using:')) {
+                    f.text = content.replaceAll(/(?m)^ \* Using:.*$/, '')
+                }
+            }
+        }
+    }
+}
+
+tasks.withType(Javadoc) {
+    options.addStringOption('Xdoclint:none', '-quiet')
+    options.addStringOption('encoding', 'UTF-8')
+    options.addStringOption('charSet', 'UTF-8')
+}
+
+
+dependencies {
+    // The engine uses androidx.core (NotificationCompat, AtomicFile, ...) and
+    // androidx.annotation directly; this replaces the appcompat dependency that
+    // used to drag them in.
+    implementation libs.core
+    // Java fallback when the native hidden API bypass cannot find the ART
+    // symbol, which newer releases like to hide.
+    implementation libs.free.reflection
+    implementation(project(":engine:black-reflection"))
+    annotationProcessor(project(":engine:compiler"))
+}

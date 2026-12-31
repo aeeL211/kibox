@@ -1,0 +1,235 @@
+# Target table. The build turns this into plain string constants in the
+# generated target table.
+# TargetId|Class|Method|argc|paramType (paramType may be empty)
+T_BUY|Iap|BuyProductID|1|
+T_PURCHASE_COMPLETE|UI__Iap|Purchase__Complete|1|
+T_UNLOCK_CHECK|_Unlock|Check|4|
+T_PERMISSION_START|Net__Multi__Client|Permission__Start_Game|3|
+T_PERMISSION_BUILD|Net__Multi__Client|Permission__Build__Receive|1|
+T_PERMISSION_DESTROY|Net__Multi__Client|Permission__Destroy__Receive|1|
+T_PERMISSION_SAVE|Net__Multi__Client|Permission__Save_World__Receive|1|
+# Doll permissions follow the same room permission switch. The host sends all
+# three at game start and again whenever one toggle changes.
+T_DOLL_PERMISSION_START|Doll__Manager|Permission__Start_Game|3|
+T_DOLL_PERMISSION_INTERACT|Doll__Manager|Permission__Interact__Receive|1|
+T_DOLL_PERMISSION_MOVE|Doll__Manager|Permission__Move__Receive|1|
+T_DOLL_PERMISSION_SETTING|Doll__Manager|Permission__Setting__Receive|1|
+T_PASSWORD_OK|UI__Menu__Net__Multi__Join__Room_List__Detail__Password|Input__Ok|0|
+T_PASSWORD_FIELD|UI__Menu__Net__Multi__Join__Room_List__Detail__Password|Input_Field__Input|1|
+T_INPUT_VALIDATE|UIInput|Validate|1|
+T_INPUT_INSERT|UIInput|Insert|1|
+T_KEYBOARD_OPEN|UI__Manager|Keyboard__Open|4|
+T_NAME_CHECK|Net__Account__Manager|Name__Check|2|
+T_BIRTHDAY_REFRESH|UI__Menu__Option__Profile|Birthday__Refresh_|4|
+T_BIRTHDAY_LENGTH|UI__Menu__Option__Profile|Input_Field__Input__Birthday__Length|1|
+T_BIRTHDAY_END|UI__Menu__Option__Profile|Input_Field__End__Birthday|1|
+T_DATE_CHECK|MyBehaviour|Date_Check|3|
+# Every label text, including names, chat, profile, menus, and input fields,
+# ends at UILabel.set_text. The parser flag is set right before Fill prints.
+T_SET_TEXT|UILabel|set_text|1|
+T_UPDATE_NGUI_TEXT|UILabel|UpdateNGUIText|0|
+T_POS_REFRESH_STEP|UI__Menu__Model__Main__Pos|Refresh__Step|0|
+T_PORTRAIT_REFRESH_STEP|Net__Account__Portrait__Main__Pos|Refresh__Step|0|
+T_ABOUT_VERSION|UI__Menu__Option__About|Refresh__Version__Version|0|
+T_TITLE_VERSION|Title__Cmn|Version__Text|0|
+T_HELP_VERSION|UI__Menu__Net__Multi__Help|Refresh__Version__Text|0|
+T_PASSWORD_BUTTON|UI__Menu__Net__Multi__Join__Room_List__Detail__Password|Term__Bottom_Button|0|
+T_HH_CHANGE|Player__Manager|Hh__Change|1|
+# Id held by the local player. The food hook reads it before the game empties
+# the hand, so a held food stays recognized after the feature was switched off.
+T_HH_ID|Player__Manager|Hh__Id|0|
+T_PLAYER_UPDATE|Player__Manager|_Update|0|
+T_EAT_END_KNEEL|Player__State__Sp__Tile__Kneel|Gingerbread_Man__Eat__End|0|
+T_EAT_END_SIT_F|Player__State__Sp__Tile__Sit__F|Gingerbread_Man__Eat__End|0|
+T_EAT_END_SIT_S|Player__State__Sp__Tile__Sit__S|Gingerbread_Man__Eat__End|0|
+T_EAT_END_FOOD|Player__State__Std__Action__Hh__Food|Gingerbread_Man__Eat__End|0|
+T_EAT_END_BUN_KNEEL|Player__State__Sp__Tile__Kneel|Hot_Cross_Bun__Eat__End|0|
+T_EAT_END_BUN_SIT_F|Player__State__Sp__Tile__Sit__F|Hot_Cross_Bun__Eat__End|0|
+T_EAT_END_BUN_SIT_S|Player__State__Sp__Tile__Sit__S|Hot_Cross_Bun__Eat__End|0|
+T_EAT_END_BUN_FOOD|Player__State__Std__Action__Hh__Food|Hot_Cross_Bun__Eat__End|0|
+T_ROOM_SIZE|UI__Menu__Net__Multi__Join__Room_List|Term__Room__Data__Get__World_Size_|2|
+# Room name. Both screens that edit the name crop the typed string to
+# Net__Multi._Room.name__Length before saving, so the hook raises that length
+# around the call. The create screen and the host setting screen use different
+# owners, so each one is a target.
+T_ROOM_NAME_END|UI__Menu__Net__Multi__Create__Room_Name|Input_Field__End|1|
+T_ROOM_NAME_SETTING_END|Net__Multi__Host__Setting__Room_Name|Input_Field__End|1|
+T_WORLD_CAP|UI__Menu__World__New__Setting__Size|_Start|0|
+T_GUEST_ADD|Guest__Manager|Add|18|
+T_DATA_MODEL_WRITE|Data__Model|File__Write__Data|2|
+T_DATA_MODEL_PATH|Data__Model|File__Path__Data|1|
+T_PRIVACY_MANAGER|Net__Account__Manager|Term__Privacy__Visible|3|
+T_PRIVACY_BLACKLIST|Net__Account__Blacklist|Term__Privacy__Visible|1|
+T_PRIVACY_ADD_FRIEND|Net__Account__Add_Friend|Term__Privacy__Visible|1|
+T_PRIVACY_FRIEND_PROFILE|Net__Account__Friend_Profile|Term__Privacy__Visible|1|
+T_PRIVACY_VERIFY|Net__Account__Verify|Term__Privacy__Visible|1|
+T_PRIVACY_VERIFY_EMAIL|Net__Account__Verify|Term__Privacy__Visible__Email|1|
+T_PRIVACY_LABEL|_User|Privacy__Visible__Int__To__Key|1|
+T_GUEST_COMMON|Guest__Manager|Account__Common|7|
+# The account name packet. Every guest account starts with the join title
+# "PLAYER", so a watched change waits for this packet before it names a slot.
+T_GUEST_USER_NAME|Guest__Manager|Account__User_Name|2|
+T_GUEST_PRIVACY_EMAIL|Guest__Manager|Account__Privacy__Email|3|
+T_GUN_END|Player__State__Cmn|Term__Gun_Shoot__End__Update__End|0|
+T_ROCK_END_UPDATE|Player__State__Std__Action__Hh__Weapon|Rockman__Rock_Buster__End__Update|0|
+T_ROCK_ID|Player__State__Cmn|Rockman__Rock_Buster__Id|0|
+T_SHAKE|Camera__Manager|Shake|0|
+T_SHAKE_NUM|Camera__Manager|Shake|2|
+T_DEBRIS|Eff__Type__Tile|Debris|1|
+T_DEBRIS_TILE|Eff__Type__Tile|Debris__Tile|3|
+T_GUEST_MSG_RECEIVE|Net__Multi__Guest__Chat|Msg__Receive__Text|3|
+T_CHAT_MSG_RECEIVE|Net__Multi__Chat|Msg__Receive__Text|2|
+T_GUEST_REMOVE_SEND|Net__Multi__Transfer__Pipe|Host__Client__Guest__Remove__Send|1|
+T_PLAYER_KEY|Player__Manager|Key|0|
+T_SENSITIVE_WORD|UI__Note|Term__Sensitive_Word|3|
+T_GUN_UPDATE|Player__State__Std__Action__Hh__Weapon|Gun_Shoot__Action__Update|0|
+T_ROCK_UPDATE|Player__State__Std__Action__Hh__Weapon|Rockman__Rock_Buster__Action__Update|0|
+T_SLOT_LOAD|Global|Data__Load__Data_Slot_Num_|3|
+T_STATE_UPDATE|Player__State|_Update|0|
+T_GUN_ACTION_END|Player__State__Cmn|Term__Gun_Shoot__Action__Update__End|1|
+T_ROCK_ACTION_END|Player__State__Cmn|Term__Rockman__Rock_Buster__Action__Update__End|0|
+T_ROCK_END_TO_ACTION|Player__State__Cmn|Term__Rockman__Rock_Buster__End__To__Action|0|
+T_ROCK_ACTION|Player__State__Std__Action__Hh__Weapon|Rockman__Rock_Buster__Action|1|
+T_ROCK_END_DIR|Player__State__Cmn|Rockman__Rock_Buster__End__Dir|0|
+T_TUMBLE_EXPLODE|Player__State__Std__Air|Tumble__Explode|3|
+T_FECES_CHARGE_STD|Player__State__Std__Action__Hh__Nature|Feces__Throw__Charge__Std_|0|
+T_FECES_CHARGE_UP|Player__State__Std__Action__Hh__Nature|Feces__Throw__Charge__Up|0|
+T_FECES_ACTION_STD|Player__State__Std__Action__Hh__Nature|Feces__Throw__Action__Std|1|
+T_FECES_ACTION_UP|Player__State__Std__Action__Hh__Nature|Feces__Throw__Action__Up|1|
+T_FECES_CHARGE_UPDATE|Player__State__Std__Action__Hh__Nature|Feces__Throw__Charge__Update|0|
+T_FECES_UPDATE|Player__State__Std__Action__Hh__Nature|Feces__Throw__Action__Update|0|
+T_USER_SET|Net__Account__Manager|User__Set|4|
+T_USER_SET_LOCAL|Net__Account__Manager|User__Set__From_Local|2|String
+T_USER_SET_LOCAL_ARRAY|Net__Account__Manager|User__Set__From_Local|2|String[]
+T_USER_SET_LOCAL_LIST|Net__Account__Manager|User__Set__From_Local|2|List`1
+T_DATA_MODEL_NAME|Data__Model|File__Write__Name|2|
+T_DATA_MODEL_NAME_PATH|Data__Model|File__Path__Name|1|
+T_KICK_SEND|Net__Multi__Transfer__Pipe|Host__Client__Connect__Kick__Send|1|
+T_GUEST_UPDATE|Guest__Manager|_Update|0|
+T_HOST_KEY|Net__Multi|Host__Key|0|
+# Player key refresh. The game sets PhotonNetwork.NickName from Unique_Key
+# once at startup, and Player__Manager.Key returns that nickname, so replacing
+# the nickname outside a room changes the key sent on the next join.
+T_UNIQUE_KEY|MyBehaviour|Unique_Key|0|
+T_NICK_SET|PhotonNetwork|set_NickName|1|String
+# Guest model. Init__Model receives the same skin string as the Add argument,
+# while Model__To__Str returns the string of the model a guest already wears.
+# Both are used by skin copy when the Add cache is empty.
+T_GUEST_INIT_MODEL|Guest__Main|Init__Model|1|
+T_MODEL_TO_STR|_Model|Model__To__Str|1|
+# Player physics. The motion box from tiles is computed here every frame, so No
+# Clip relaxes its left, right, and top sides once that computation is done.
+T_DETECT_SET|Physics__Detect|_Set|3|
+# Player motion. Pos__Check computes _world.check = pos.world + speed.add, so
+# speed.add.x and the falling part of speed.add.y are scaled right before that
+# check and restored afterwards. This single point catches every movement,
+# including flying, swimming, and sliding.
+T_POS_CHECK|Physics__Manager|Pos__Check|1|
+
+# Build and destroy permission in other rooms. These five methods are the
+# client's send facades, so the flag is forced before a packet leaves the device.
+T_SEND_TILE_ADD|Net__Multi__Transfer__Send|Tile__Add|7|
+T_SEND_TILE_REPLACE|Net__Multi__Transfer__Send|Tile__Replace_|11|
+T_SEND_TILE_REMOVE|Net__Multi__Transfer__Send|Tile__Remove|7|
+T_SEND_OBJ_ADD|Net__Multi__Transfer__Send|Obj__Add|8|
+T_SEND_OBJ_REMOVE|Net__Multi__Transfer__Send|Obj__Remove|5|
+# A TNT explosion does not use the tile send facade but the Explosion_Range
+# packet the host rejects. Update__Range_ picks between the local admin path and
+# that packet, while Update__Range__ is the local path the admin uses.
+T_EXPLODE_RANGE|Tile__Explode|Update__Range_|2|
+T_EXPLODE_APPLY|Tile__Explode|Update__Range__|3|
+# The light aura runs the same explosion update as the destructive one. Muting
+# this check keeps the effect ring and skips only the tile removal.
+T_TILE_REMOVE_CHECK|Tile__Change|Change_Check_Remove|4|
+# Guest portrait. The account packet carries the portrait string, and the save
+# holder writes it with the game's own path builder so a copy never guesses
+# the file layout.
+T_DATA_PORTRAIT_PATH|Data__Portrait|File__Path|1|
+T_DATA_PORTRAIT_WRITE|Data__Portrait|File__Write|2|
+# The live room list keeps the parsed portrait object, so the copy button can
+# still read a guest whose packet arrived before the mod loaded.
+T_PORTRAIT_TO_STR|_Portrait|Portrait__To__Str|1|
+T_PORTRAIT_FROM_STR|_Portrait|Str__To__Portrait|1|
+# Local world override. The public Change methods only run for the room admin
+# and then notify the network, while _Set is the local implementation clients
+# run when a change arrives. Calling _Set directly lets a guest change only
+# their own view.
+T_BG_SET|Background__Bg|_Set|3|
+T_PERIOD_SET|Background__Period|_Set|2|
+T_WEATHER_SET|Background__Weather|_Set|3|
+# Guest model and portrait objects. Model__Full__Receive carries the parsed
+# model after a guest changes skin, and the object overload of Portrait__Receive
+# carries the parsed portrait. Both are converted back to strings for the copy
+# button and a watched change. The last-parameter class selects the object overload of
+# Portrait__Receive instead of the string one.
+T_MODEL_FULL_RECEIVE|Guest__Manager|Model__Full__Receive|2|Model_
+T_PORTRAIT_RECEIVE|Guest__Manager|Portrait__Receive|2|Portrait_
+# Free cam. Pos__Target computes the camera target from the local player, and
+# the hook replaces that target with the free camera world position. The inner
+# coordinate refresh receives the tile X and UI Y after the game converts the
+# player position, so the hook passes the free camera values instead.
+T_CAMERA_TARGET|Camera__Manager|Pos__Target|0|
+T_COORD_REFRESH|UI__Gameplay|Coord__Refresh_|2|
+# Free cam camera step. Pos__Update_ moves the camera toward its target and
+# clamps the step with Speed_Limit. The game's own camera move UI passes false
+# there to jump straight to the target, so the free camera does the same.
+T_CAMERA_POS|Camera__Manager|Pos__Update_|1|
+# Free cam UI. The build entry and the walk control normally follow the zoom
+# step. The free camera keeps both on screen with the game's own helper, so the
+# build entry stays usable at every zoom and the walk control stays at zoom 4.
+T_UI_ACTIVE_TRUE|MyBehaviour|True|1|GameObject
+T_UI_ACTIVE_FALSE|MyBehaviour|False|1|GameObject
+# Free cam build. The game update re-applies the bottom bar after the camera
+# hook, and the shovel button only turns the shovel on without the build cursor.
+# Build__Start is the game entry that enables the cursor and seeds its tile from
+# the camera position.
+T_UI_UPDATE|UI__Gameplay|_Update|0|
+T_UI_SHOVEL|UI__Gameplay|Shovel|2|
+T_BUILD_START|UI__Gp__Cursor|Build__Start|0|
+# Free cam view. The view mask dims the screen around dark tiles. Its update is
+# skipped and its root hidden while free cam runs, so the room stays clear.
+T_VIEW_MASK_UPDATE|Camera__View_Mask|_Update|0|
+# Other player arrows. Refresh computes the arrow direction and distance from
+# the local body world, so the hook swaps in the free camera world for the call
+# and puts the body value back right after.
+T_GUEST_REFRESH|Guest__Manager|Refresh|1|
+# Cross-zone visit. The door transfer path is the game's own zone load, so the
+# mod writes the zone into the live load object and drives the same state that
+# Main.Update__Zone__Across polls.
+T_ZONE_ACROSS|Zone__Manager|Across__Start|0|
+T_ZONE_ACROSS_CARRY|Zone__Manager|Across__Start__Carry|0|
+T_WORLD_LOAD_START|Data__World__Load|_Start|1|
+
+# Host privilege. The game asks Net__Multi.Term__Status__Host before it applies an
+# edit locally and broadcasts it, and Term__Status__Admin before it accepts a
+# protected-area or world change. The hooks answer true only while one wrapped
+# action is running, so a guest gets the host branch without changing menu,
+# disconnect, or room close checks.
+T_STATUS_HOST|Net__Multi|Term__Status__Host|0|
+T_STATUS_ADMIN|Net__Multi|Term__Status__Admin|0|
+T_STATUS_CLIENT|Net__Multi|Term__Status__Client|0|
+T_DOLL_OWNER|Doll__Manager|Term__Owner|0|
+# Tile removal runs on the next explosion update, after the wrapped edit has
+# returned. Borrowing the host answer for that update keeps the queued blast on
+# the admin branch, which is what removes the tiles.
+T_EXPLODE_UPDATE|Tile__Explode|_Update|0|
+# Edit entries. Wrapping the public entry keeps the whole edit, including the
+# protected-area check inside Term__Change__Item__Tile, on the host branch.
+T_TILE_CHANGE|Tile__Change|Change|3|
+T_TILE_CHANGE_ITEM|Tile__Change|Change__Item|4|
+T_TILE_CHANGE_ERASER|Tile__Change|Change__Eraser|3|
+T_DOOR_END|UI__Menu__Door|End|0|
+# World settings. The storage buttons are host-only, and Change is the host path
+# that applies locally and broadcasts. Feature 31 still calls _Set, so its local
+# promise does not change.
+T_STORAGE_HOST_BUTTON|UI__Gp__Storage|Term__Button__Enable__Host|0|
+T_WINDOW_ENABLE|UI__Gp__Window|Enable|1|
+T_BG_CHANGE|Background__Bg|Change|1|
+T_PERIOD_CHANGE|Background__Period|Change|1|
+T_WEATHER_CHANGE|Background__Weather|Change|2|
+# Host-only sends. Borrowing the host answer here makes the send facade broadcast
+# instead of asking the real host, including the tile removals an explosion
+# queues for the next frame.
+T_SEND_DOOR|Net__Multi__Transfer__Send|Tile__Modify__Door|10|
+T_SEND_EXPLODE_PLAYER|Net__Multi__Transfer__Send|Explosion_Player|3|
+T_SEND_EXPLODE_SHAKE|Net__Multi__Transfer__Send|Explosion_Camera_Shake|1|

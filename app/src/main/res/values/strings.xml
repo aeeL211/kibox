@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SWL Launcher</string>
+
+    <string name="status_missing">%1$s belum terpasang.\nPasang dari Play Store, lalu buka aplikasi ini lagi.</string>
+    <string name="status_preparing">Menyiapkan %1$s\u2026</string>
+    <string name="status_running">%1$s sedang berjalan.</string>
+    <string name="status_prepare_failed">Gagal menyiapkan %1$s. Coba lagi.</string>
+    <string name="status_launch_failed">%1$s gagal dibuka. Coba lagi.</string>
+
+    <string name="action_store">Buka Play Store</string>
+    <string name="action_open">Buka %1$s</string>
+    <string name="action_retry">Coba lagi</string>
+
+    <!-- Presentation templates. The visible copy above is unchanged. -->
+    <string name="prompt_symbol" translatable="false">&gt;\u0020</string>
+    <string name="tag_format" translatable="false">[%1$s]</string>
+    <string name="action_format" translatable="false">[ %1$s ]</string>
+</resources>

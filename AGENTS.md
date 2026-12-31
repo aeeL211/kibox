@@ -1,0 +1,59 @@
+# AGENTS.md
+
+Kibox (`aeeL.kibox`) is an Android multi-space game container. It runs
+supported games in isolated spaces and activates per-game mods and optional
+components (such as microG for Play Games) that are downloaded at runtime.
+The APK stays small: the container engine ships in the APK; mods and
+components are downloadable packages.
+
+## Workspace
+
+| Path | Role |
+|---|---|
+| `app/` | host app: launcher UI, multi-space container, mod runtime, download manager |
+| `mods/` | mod sources, one directory per mod; built into downloadable packages |
+| `third_party/` | vendored upstream code (Bcore container engine, ShadowHook) |
+| `docs/` | package formats and how-to notes |
+| `PLAN.md` | master plan and progress checklist |
+
+`PLAN.md` is the source of truth for what is done and what is next.
+
+## Required skills
+
+Load `clean-code` and `ponytail` before reading or editing code. Pick by area:
+`android-dev`, `kotlin-specialist`, `google-kotlin-style` for Android/Kotlin;
+`c-pro`, `google-cpp-style` for native; `java-pro`, `google-java-style` for
+`Bcore`. Load `verify-and-stop` or `code-review-and-quality` before calling a
+change ready. Vendored `third_party/` code keeps its upstream style.
+
+## Rules
+
+- **Update `PLAN.md` checklists every session.** Tick boxes only with evidence
+  (green CI, test result, device log) and add a Progress Log row. Never mark
+  work done without proof.
+- Chat replies are Indonesian. Code, comments, docs, commit messages, and CI
+  text are English.
+- Builds and releases run in GitHub Actions only: no local Gradle, NDK, or
+  compiler. Push to `main`, watch the workflow to completion, and ship only
+  from a green run. Never commit secrets; release signing uses repository
+  secrets.
+- The APK contains no mods and no microG. Everything downloadable is fetched
+  from the configured public channel, verified (sha256) before use, and
+  cached so a reinstall or update reuses existing packages without
+  re-downloading them.
+- `arm64-v8a` only everywhere, `minSdk 24`, `targetSdk 28` unless the operator
+  decides otherwise.
+- A game must keep running vanilla when its mod is absent, disabled, or fails;
+  mod errors are logged and never crash or block startup.
+- Protect user data and isolation: never delete or rewrite space data, clone
+  state, settings, or play stats unexpectedly. Host-owned files live outside
+  every space.
+- Keep the engine in the APK and mods in separate downloadable packages.
+  Updates to a mod must never require reinstalling Kibox.
+- No old project or upstream branding in the user-facing app; internal engine
+  names stay as they are.
+- Read `PLAN.md`, `README.md`, and the relevant code before changing anything.
+  Keep diffs minimal, keep `third_party/` changes small and explained, and ask
+  the operator when a decision is ambiguous, risky, or destructive.
+- Downloads over 30 MB (tools, APKs, binaries, assets) need the operator's
+  confirmation first.

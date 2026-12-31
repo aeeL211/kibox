@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Design tokens: color. Every color in layouts, drawables and code comes
+    from here. Warm near-black surfaces keep the original gold identity;
+    depth comes from tone and 1dp borders, never shadows or gradients.
+-->
+<resources>
+    <!-- Surfaces -->
+    <color name="background">#0F0D0B</color>
+    <color name="surface">#16130F</color>
+    <color name="surface_hi">#1F1A14</color>
+
+    <!-- Lines -->
+    <color name="border">#2E2820</color>
+    <color name="border_hi">#4A3F2F</color>
+
+    <!-- Text -->
+    <color name="text">#E8E2D6</color>
+    <color name="text_dim">#9A917F</color>
+    <color name="text_faint">#5C5546</color>
+
+    <!-- The only accent. Used for the prompt, the primary action and busy state. -->
+    <color name="accent">#D4A86A</color>
+    <color name="accent_press">#1FD4A86A</color>
+
+    <!-- Status. Always paired with a symbol, never color alone. -->
+    <color name="ok">#7EE787</color>
+    <color name="warn">#E3B341</color>
+    <color name="err">#FF6B6B</color>
+</resources>

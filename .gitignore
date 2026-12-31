@@ -1,0 +1,33 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Native
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Logs and OS
+logs/
+*.logcat
+.DS_Store
+
+# Release output
+/app/release/
+
+/inspiration
+
+# Local game inspection artifacts
+/workspace-game/
+
+# Local game inspection / research artifacts
+/il2cpp/
+/research/
+/dumps/

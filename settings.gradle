@@ -1,0 +1,43 @@
+pluginManagement {
+    repositories {
+        // FreeReflection (hidden API fallback) is published on JitPack only.
+        maven { url = uri("https://www.jitpack.io") }
+
+        google()
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        maven { url = uri("https://www.jitpack.io") }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "kibox"
+
+include ':app'
+include ':engine:Bcore'
+include ':engine:black-reflection'
+include ':engine:compiler'
+include ':mods:boku'
+include ':mods:swl'
+
+// The engine modules are vendored third-party code. Their Gradle project names
+// stay as they are; only the directory each one builds from moved.
+project(':engine').projectDir = file('third_party/blackbox')
+project(':engine:Bcore').projectDir = file('third_party/blackbox/Bcore')
+project(':engine:black-reflection').projectDir = file('third_party/blackbox/black-reflection')
+project(':engine:compiler').projectDir = file('third_party/blackbox/compiler')
+project(':mods:boku').projectDir = file('mods/boku')
+project(':mods:swl').projectDir = file('mods/swl')

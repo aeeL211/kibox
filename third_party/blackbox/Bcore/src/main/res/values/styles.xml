@@ -1,0 +1,9 @@
+<resources>
+    <!-- The proxy activity hosts the guest window. An opaque black background
+         avoids a transparent (white) flash before Unity draws its first frame. -->
+    <style name="BTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
