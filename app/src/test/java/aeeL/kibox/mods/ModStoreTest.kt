@@ -116,6 +116,24 @@ class ModStoreTest {
     }
 
     @Test
+    fun setSettingUpdatesOnlyTheChosenKeyAndSpace() {
+        val filesDir = temp.newFolder("files")
+        val store = ModStore(filesDir, temp.newFolder("cache"))
+        val manifest = ModManifestParser.parse(manifestJson())
+
+        store.setSetting("swl", 0, "free_iap", "0")
+        store.setSetting("swl", 0, "control_all_mode", "2")
+        assertEquals(
+            mapOf("free_iap" to "0", "control_all_mode" to "2"),
+            store.effectiveSettings(manifest, 0),
+        )
+        assertEquals(
+            mapOf("free_iap" to "1", "control_all_mode" to "0"),
+            store.effectiveSettings(manifest, 1),
+        )
+    }
+
+    @Test
     fun writeRuntimeSettingsWritesFlatKeyValueFile() {
         val filesDir = temp.newFolder("files")
         val store = ModStore(filesDir, temp.newFolder("cache"))

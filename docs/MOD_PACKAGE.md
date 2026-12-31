@@ -135,7 +135,7 @@ are published:
       "id": "gms",
       "versionCode": 241735000,
       "versionName": "...",
-      "url": "https://github.com/aeeL211/kibox-mods/releases/download/.../gms-241735000.kzip",
+      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-241735000.kzip",
       "size": 23456789,
       "sha256": "<hex>",
       "minKiboxVersion": 1000,
@@ -161,8 +161,12 @@ are published:
      and reinstall over the existing install with the same signature)
    - `/storage/emulated/0/Kibox/packages/` (optional mirror when all-files
      access is granted; survives a full uninstall)
-3. On startup the host scans both cache roots and verifies cached packages
-   against their recorded sha256 without needing a network request.
+3. On startup the host reads its internal cached index, scans both cache roots
+   and verifies cached packages against the index sha256 without a network
+   request. The index itself is refreshed at most once every six hours
+   automatically, or on demand with the update check button; after a full
+   uninstall (which clears the internal index) mirror packages are verified
+   against the freshly fetched index.
 4. Reinstalling or updating Kibox reuses cached packages and host-owned state
    (enabled flags, settings, play stats); it must not download a package that is
    already present and valid.

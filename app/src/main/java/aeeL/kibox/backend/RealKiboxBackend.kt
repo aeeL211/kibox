@@ -115,13 +115,20 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 installedMods = readInstalledMods()
             }
             publish()
-            val fresh = loadFreshIndex()
-            if (fresh != null) {
-                withContext(Dispatchers.IO) {
-                    packageManager.restoreCached(fresh)
-                    installedMods = readInstalledMods()
+            if (System.currentTimeMillis() - prefs.getLong(PREF_INDEX_CHECK_MS, 0L) >=
+                INDEX_CHECK_INTERVAL_MS
+            ) {
+                val fresh = loadFreshIndex()
+                if (fresh != null) {
+                    prefs.edit()
+                        .putLong(PREF_INDEX_CHECK_MS, System.currentTimeMillis())
+                        .apply()
+                    withContext(Dispatchers.IO) {
+                        packageManager.restoreCached(fresh)
+                        installedMods = readInstalledMods()
+                    }
+                    publish()
                 }
-                publish()
             }
         }
     }
@@ -742,6 +749,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         val parsed = parseIndex(text) ?: return null
         packageIndex = parsed
         withContext(Dispatchers.IO) { indexStore.writeCachedText(text) }
+        prefs.edit().putLong(PREF_INDEX_CHECK_MS, System.currentTimeMillis()).apply()
         return parsed
     }
 
@@ -864,6 +872,8 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         const val TAG = "KiboxBackend"
         const val PREFS_NAME = "kibox"
         const val PREF_SPACE_PREFIX = "space_"
+        const val PREF_INDEX_CHECK_MS = "index_checked_at"
+        const val INDEX_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
         const val INSTALL_ATTEMPTS = 6
         const val RETRY_DELAY_MS = 1000L
         const val MIRROR_PACKAGES_DIR = "/storage/emulated/0/Kibox/packages"

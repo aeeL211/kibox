@@ -2,21 +2,21 @@ package aeeL.kibox.mods
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.Assert.assertThrows
 
 class ModIndexTest {
     @get:Rule
     val temp = TemporaryFolder()
 
     private val shaA = "a".repeat(64)
-    private val shaB = "b".repeat(64)
+    private val shaSwlHash = "b".repeat(64)
 
     private fun validJson(
         urlA: String = "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/boku-1500.kmod",
-        shaB: String = shaB,
+        shaSwl: String = shaSwlHash,
     ): String = """
         {
           "schema": 1,
@@ -31,7 +31,7 @@ class ModIndexTest {
               "id": "swl", "game": "com.maxgames.stickwarlegacy",
               "versionCode": 1100, "versionName": "1.1",
               "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/swl-1100.kmod",
-              "size": 47600, "sha256": "$shaB", "minKiboxVersion": 1000
+              "size": 47600, "sha256": "$shaSwl", "minKiboxVersion": 1000
             }
           ],
           "components": []
@@ -63,7 +63,7 @@ class ModIndexTest {
             ModIndex.parse(validJson(urlA = "http://example.com/boku.kmod"))
         }
         assertThrows(ModPackageException::class.java) {
-            ModIndex.parse(validJson(shaB = "not-a-sha"))
+            ModIndex.parse(validJson(shaSwl = "not-a-sha"))
         }
         assertThrows(ModPackageException::class.java) {
             ModIndex.parse(validJson().replace("\"size\": 47600", "\"size\": 0"))
