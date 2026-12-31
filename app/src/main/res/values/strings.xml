@@ -145,6 +145,15 @@
     <string name="mod_installed_note">Mod %1$s terpasang</string>
     <string name="mod_removed_note">Mod %1$s dihapus</string>
     <string name="mod_install_failed">Unduhan mod gagal</string>
+    <string name="component_unavailable">Komponen belum tersedia di indeks\nCoba Cek update saat online.</string>
+    <string name="component_needs_host">Komponen butuh versi Kibox yang lebih baru</string>
+    <string name="component_installed_note">%1$s terunduh</string>
+    <string name="component_install_failed">Unduhan komponen gagal</string>
+    <string name="component_download_first_note">Unduh komponen dulu sebelum memasang ke ruang.</string>
+    <string name="component_space_installed_note">%1$s terpasang di %2$s</string>
+    <string name="component_space_install_failed">Gagal memasang komponen di %1$s</string>
+    <string name="component_space_uninstalled_note">%1$s dicopot dari %2$s</string>
+    <string name="component_space_uninstall_failed">Gagal mencopot komponen dari %1$s</string>
     <string name="not_available">Fitur belum tersedia di build ini</string>
     <string name="action_failed">Terjadi kesalahan\nSilakan coba lagi.</string>
     <string name="spaces_load_failed">Daftar ruang gagal dimuat</string>

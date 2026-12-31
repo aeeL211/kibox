@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -287,6 +288,46 @@ class BlackBoxEngine(private val context: Context) : BoxEngine {
             // instead of claiming a rollback that can no longer happen.
             committed ?: throw e
         }
+    }
+
+    override suspend fun installComponentApk(
+        apk: File,
+        packageName: String,
+        spaceId: Int
+    ): Boolean = withContext(Dispatchers.IO) {
+        val result = try {
+            BlackBoxCore.get().installPackageAsUser(apk, spaceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            null
+        }
+        result != null && result.success && packageVersionName(packageName, spaceId) != null
+    }
+
+    override suspend fun componentVersionName(packageName: String, spaceId: Int): String? =
+        withContext(Dispatchers.IO) {
+            packageVersionName(packageName, spaceId)
+        }
+
+    override suspend fun uninstallComponent(packageName: String, spaceId: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                BlackBoxCore.get().uninstallPackageAsUser(packageName, spaceId)
+                packageVersionName(packageName, spaceId) == null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false
+            }
+        }
+
+    private fun packageVersionName(packageName: String, spaceId: Int): String? = try {
+        BlackBoxCore.getBPackageManager().getPackageInfo(packageName, 0, spaceId)?.versionName
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        null
     }
 
     private fun cloneInstalled(packageName: String, spaceId: Int): Boolean = try {

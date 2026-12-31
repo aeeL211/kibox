@@ -1,6 +1,10 @@
 package aeeL.kibox.backend
 
 import aeeL.kibox.R
+import aeeL.kibox.components.ComponentIndex
+import aeeL.kibox.components.ComponentPackageInfo
+import aeeL.kibox.components.ComponentPackageManager
+import aeeL.kibox.components.ComponentStore
 import aeeL.kibox.container.BlackBoxEngine
 import aeeL.kibox.container.BoxEngine
 import aeeL.kibox.container.CopyError
@@ -10,6 +14,7 @@ import aeeL.kibox.container.DEFAULT_SPACE_ID
 import aeeL.kibox.container.DeleteSpaceResult
 import aeeL.kibox.container.PlayStatsStore
 import aeeL.kibox.container.SpaceError
+import aeeL.kibox.container.SpaceInfo
 import aeeL.kibox.container.resolveSelectedSpaceId
 import aeeL.kibox.game.GameCatalog
 import aeeL.kibox.game.GameInfo
@@ -21,6 +26,8 @@ import aeeL.kibox.mods.ModPackageInfo
 import aeeL.kibox.mods.ModPackageManager
 import aeeL.kibox.mods.ModSettingSpec
 import aeeL.kibox.mods.ModStore
+import aeeL.kibox.ui.ComponentCard
+import aeeL.kibox.ui.ComponentSpace
 import aeeL.kibox.ui.GameCard
 import aeeL.kibox.ui.GamePage
 import aeeL.kibox.ui.KiboxBackend
@@ -60,10 +67,10 @@ import kotlinx.coroutines.withContext
  * state mutations stay on the main thread's immediate dispatcher so the
  * published state is always consistent and [Note] instances stay fresh.
  *
- * Mods are optional downloadable packages: the index and archives are cached
- * on disk, verified by sha256, and restored without a network request when
- * internal storage was cleared by a full uninstall. Components stay stubbed
- * until their store lands in Phase 3.
+ * Mods and components are optional downloadable packages: the index and
+ * archives are cached on disk, verified by sha256, and restored without a
+ * network request when internal storage was cleared by a full uninstall.
+ * Components are extracted APKs installed per space through the engine.
  */
 class RealKiboxBackend(context: Context) : KiboxBackend {
 
@@ -84,9 +91,20 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         packagesDir,
         mirrorPackagesDir,
     )
+    private val componentStore = ComponentStore(appContext.filesDir)
+    private val componentPackageManager = ComponentPackageManager(
+        appContext.filesDir,
+        packagesDir,
+        mirrorPackagesDir,
+    )
     private var packageIndex: Map<String, ModPackageInfo> = emptyMap()
+    private var componentIndex: Map<String, ComponentPackageInfo> = emptyMap()
+    private var activeComponents: Map<String, ComponentStore.ActiveComponent> = emptyMap()
+    private var componentSpaces: List<LoadedComponentSpace> = emptyList()
+    private var lastSpaces: List<SpaceInfo> = emptyList()
     private var installedMods: Map<String, ModManifest> = emptyMap()
     private val liveModStates = HashMap<String, PackageState>()
+    private val liveComponentStates = HashMap<String, PackageState>()
 
     private val _state = MutableStateFlow(KiboxUiState())
     override val state: StateFlow<KiboxUiState> = _state.asStateFlow()
@@ -107,12 +125,18 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         scope.launch {
             val cachedText = withContext(Dispatchers.IO) { indexStore.readCachedText() }
             val cachedIndex = cachedText?.let { parseIndex(it) }
+            val cachedComponents = cachedText?.let { parseComponentIndex(it) }
             if (cachedIndex != null) {
                 packageIndex = cachedIndex
             }
+            if (cachedComponents != null) {
+                componentIndex = cachedComponents
+            }
             withContext(Dispatchers.IO) {
                 packageManager.restoreCached(packageIndex)
+                componentPackageManager.restoreCached(componentIndex)
                 installedMods = readInstalledMods()
+                activeComponents = componentStore.readAll(componentIndex.keys)
             }
             publish()
             if (System.currentTimeMillis() - prefs.getLong(PREF_INDEX_CHECK_MS, 0L) >=
@@ -120,12 +144,11 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             ) {
                 val fresh = loadFreshIndex()
                 if (fresh != null) {
-                    prefs.edit()
-                        .putLong(PREF_INDEX_CHECK_MS, System.currentTimeMillis())
-                        .apply()
                     withContext(Dispatchers.IO) {
-                        packageManager.restoreCached(fresh)
+                        packageManager.restoreCached(fresh.mods)
+                        componentPackageManager.restoreCached(fresh.components)
                         installedMods = readInstalledMods()
+                        activeComponents = componentStore.readAll(componentIndex.keys)
                     }
                     publish()
                 }
@@ -151,6 +174,33 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         )
     }
 
+    private fun componentCard(info: ComponentPackageInfo): ComponentCard {
+        val active = activeComponents[info.id]
+        val state = liveComponentStates[info.id]
+            ?: if (active != null) PackageState.Idle else PackageState.NotInstalled
+        val apkPackage = active?.manifest?.apks?.firstOrNull()?.packageName
+        val spaces = componentSpaces.map { space ->
+            val version = apkPackage?.let { space.installedVersions[it] }
+            ComponentSpace(
+                spaceId = space.id,
+                spaceName = space.name,
+                installed = version != null,
+                installedVersionName = version,
+            )
+        }
+        return ComponentCard(
+            id = info.id,
+            name = info.name,
+            description = info.description,
+            state = state,
+            versionName = active?.manifest?.versionName,
+            latestVersionName = info.versionName,
+            updateAvailable = active != null && info.versionCode > active.manifest.versionCode,
+            spaces = spaces,
+            notes = info.notes,
+        )
+    }
+
     private fun publish() {
         val cards = GameCatalog.games.map(::gameCard)
         val page = gamePage?.let { current ->
@@ -163,7 +213,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             note = note,
             games = cards,
             game = if (mode is Mode.Game) page else null,
-            components = emptyList(),
+            components = componentIndex.values.map(::componentCard),
             updateCheckRunning = updateCheckRunning
         )
     }
@@ -182,9 +232,18 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         val modSettings: List<ModSettingValue>,
     )
 
+    private data class LoadedComponentSpace(
+        val id: Int,
+        val name: String,
+        val installedVersions: Map<String, String?>,
+    )
+
     private data class Snapshot(
         val deviceInstalled: Map<String, Boolean>,
         val installedMods: Map<String, ModManifest>,
+        val activeComponents: Map<String, ComponentStore.ActiveComponent>,
+        val spaces: List<SpaceInfo>,
+        val componentSpaces: List<LoadedComponentSpace>,
         val page: LoadedPage?,
     )
 
@@ -243,7 +302,24 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             GameCatalog.games.associate { it.id to engine.isGameInstalled(it.packageName) }
         }
         val mods = withContext(Dispatchers.IO) { readInstalledMods() }
+        val active = withContext(Dispatchers.IO) {
+            componentStore.readAll(componentIndex.keys)
+        }
         val spaces = engine.listSpaces()
+        var componentSpaces = emptyList<LoadedComponentSpace>()
+        if (requestedMode is Mode.Components && spaces != null) {
+            val packages = active.values
+                .flatMap { it.manifest.apks }
+                .map { it.packageName }
+                .distinct()
+            componentSpaces = spaces.map { space ->
+                val versions = LinkedHashMap<String, String?>()
+                for (packageName in packages) {
+                    versions[packageName] = engine.componentVersionName(packageName, space.id)
+                }
+                LoadedComponentSpace(space.id, space.name, versions)
+            }
+        }
         var page: LoadedPage? = null
         if (requestedMode is Mode.Game) {
             val info = GameCatalog.byId(requestedMode.gameId)
@@ -308,12 +384,22 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 }
             }
         }
-        return Snapshot(installed, mods, page)
+        return Snapshot(
+            deviceInstalled = installed,
+            installedMods = mods,
+            activeComponents = active,
+            spaces = spaces.orEmpty(),
+            componentSpaces = componentSpaces,
+            page = page,
+        )
     }
 
     private fun applySnapshot(snapshot: Snapshot) {
         deviceInstalled = snapshot.deviceInstalled
         installedMods = snapshot.installedMods
+        activeComponents = snapshot.activeComponents
+        lastSpaces = snapshot.spaces
+        componentSpaces = snapshot.componentSpaces
         if (mode !is Mode.Game) {
             gamePage = null
             return
@@ -459,6 +545,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             publish()
             return@runBusy
         }
+        ensureComponentsForPlay(spaceId)
         val launched = try {
             engine.launch(info.packageName, spaceId)
         } catch (e: CancellationException) {
@@ -552,6 +639,12 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                         playStats = null
                     )
                 }
+                val keys = (componentIndex.keys + activeComponents.keys).distinct()
+                val editor = prefs.edit()
+                for (componentId in keys) {
+                    editor.remove(componentMarkerKey(componentId, spaceId))
+                }
+                editor.apply()
                 setNote(Tone.OK, appContext.getString(R.string.spaces_deleted, name))
                 publish()
             }
@@ -606,14 +699,21 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                     setNote(Tone.ERR, appContext.getString(R.string.update_failed))
                 } else {
                     withContext(Dispatchers.IO) {
-                        packageManager.restoreCached(fresh)
+                        packageManager.restoreCached(fresh.mods)
+                        componentPackageManager.restoreCached(fresh.components)
                         installedMods = readInstalledMods()
+                        activeComponents = componentStore.readAll(componentIndex.keys)
                     }
-                    val updates = GameCatalog.games.count { info ->
-                        val latest = fresh[info.modId] ?: return@count false
+                    val modUpdates = GameCatalog.games.count { info ->
+                        val latest = fresh.mods[info.modId] ?: return@count false
                         val current = installedMods[info.modId] ?: return@count false
                         latest.versionCode > current.versionCode
                     }
+                    val componentUpdates = componentIndex.values.count { info ->
+                        val current = activeComponents[info.id] ?: return@count false
+                        info.versionCode > current.manifest.versionCode
+                    }
+                    val updates = modUpdates + componentUpdates
                     setNote(
                         Tone.OK,
                         if (updates > 0) {
@@ -683,10 +783,163 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         publish()
     }
 
-    override fun downloadComponent(id: String) = unavailable()
-    override fun updateComponent(id: String) = unavailable()
-    override fun installComponent(id: String, spaceId: Int) = unavailable()
-    override fun uninstallComponent(id: String, spaceId: Int) = unavailable()
+    override fun downloadComponent(id: String) = installComponentPackage(id)
+    override fun updateComponent(id: String) = installComponentPackage(id)
+
+    private fun installComponentPackage(id: String) = runBusy {
+        val current = activeComponents[id]
+        var entry = componentIndex[id]
+        if (entry == null ||
+            (current != null && entry.versionCode <= current.manifest.versionCode)
+        ) {
+            val fresh = loadFreshIndex()
+            if (fresh != null) {
+                activeComponents = withContext(Dispatchers.IO) {
+                    componentStore.readAll(componentIndex.keys)
+                }
+                entry = fresh.components[id] ?: entry
+            }
+        }
+        if (entry == null) {
+            setNote(Tone.WARN, appContext.getString(R.string.component_unavailable))
+            publish()
+            return@runBusy
+        }
+        if (entry.minKiboxVersion > hostVersionCode()) {
+            setNote(Tone.WARN, appContext.getString(R.string.component_needs_host))
+            publish()
+            return@runBusy
+        }
+        val componentId = entry.id
+        liveComponentStates[componentId] =
+            PackageState.Downloading(Phase.DOWNLOADING, 0L, entry.size)
+        publish()
+        try {
+            componentPackageManager.install(entry) { state ->
+                withContext(Dispatchers.Main.immediate) {
+                    liveComponentStates[componentId] = state
+                    publish()
+                }
+            }
+            liveComponentStates.remove(componentId)
+            activeComponents = withContext(Dispatchers.IO) {
+                componentStore.readAll(componentIndex.keys)
+            }
+            setNote(
+                Tone.OK,
+                appContext.getString(R.string.component_installed_note, entry.name)
+            )
+        } catch (e: CancellationException) {
+            liveComponentStates.remove(componentId)
+            throw e
+        } catch (t: Throwable) {
+            Log.e(TAG, "Component install failed for $componentId", t)
+            liveComponentStates[componentId] = PackageState.Failed(
+                t.message ?: appContext.getString(R.string.component_install_failed),
+                true,
+            )
+        }
+        publish()
+    }
+
+    override fun installComponent(id: String, spaceId: Int) = runBusy {
+        val active = activeComponents[id] ?: withContext(Dispatchers.IO) {
+            componentStore.activeComponent(id)
+        }?.also { activeComponents = activeComponents + (id to it) }
+        if (active == null) {
+            setNote(Tone.WARN, appContext.getString(R.string.component_download_first_note))
+            publish()
+            return@runBusy
+        }
+        if (!engine.spaceExists(spaceId)) {
+            setNote(Tone.ERR, appContext.getString(R.string.spaces_gone))
+            publish()
+            return@runBusy
+        }
+        var installed = true
+        for (apk in active.manifest.apks) {
+            val file = File(active.directory, apk.file)
+            if (!file.isFile) {
+                installed = false
+                break
+            }
+            val ok = try {
+                engine.installComponentApk(file, apk.packageName, spaceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false
+            }
+            if (!ok) {
+                installed = false
+                break
+            }
+        }
+        if (installed) {
+            prefs.edit().putBoolean(componentMarkerKey(id, spaceId), true).apply()
+            setNote(
+                Tone.OK,
+                appContext.getString(
+                    R.string.component_space_installed_note,
+                    active.manifest.name,
+                    spaceName(spaceId),
+                ),
+            )
+        } else {
+            setNote(
+                Tone.ERR,
+                appContext.getString(
+                    R.string.component_space_install_failed,
+                    spaceName(spaceId),
+                ),
+            )
+        }
+        publish()
+    }
+
+    override fun uninstallComponent(id: String, spaceId: Int) = runBusy {
+        val active = activeComponents[id] ?: withContext(Dispatchers.IO) {
+            componentStore.activeComponent(id)
+        }
+        if (active == null) {
+            setNote(Tone.WARN, appContext.getString(R.string.component_download_first_note))
+            publish()
+            return@runBusy
+        }
+        var removed = true
+        for (apk in active.manifest.apks) {
+            val ok = try {
+                engine.uninstallComponent(apk.packageName, spaceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                false
+            }
+            if (!ok) {
+                removed = false
+            }
+        }
+        if (removed) {
+            prefs.edit().putBoolean(componentMarkerKey(id, spaceId), false).apply()
+            setNote(
+                Tone.OK,
+                appContext.getString(
+                    R.string.component_space_uninstalled_note,
+                    active.manifest.name,
+                    spaceName(spaceId),
+                ),
+            )
+        } else {
+            setNote(
+                Tone.ERR,
+                appContext.getString(
+                    R.string.component_space_uninstall_failed,
+                    spaceName(spaceId),
+                ),
+            )
+        }
+        publish()
+    }
 
     private fun installMod() = runBusy {
         val currentMode = mode as? Mode.Game ?: return@runBusy
@@ -696,7 +949,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         if (entry == null || (current != null && entry.versionCode <= current.versionCode)) {
             val fresh = loadFreshIndex()
             if (fresh != null) {
-                entry = fresh[info.modId] ?: entry
+                entry = fresh.mods[info.modId] ?: entry
             }
         }
         if (entry == null) {
@@ -735,22 +988,21 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         publish()
     }
 
-    private fun unavailable() {
-        if (busy) {
-            return
-        }
-        setNote(Tone.WARN, appContext.getString(R.string.not_available))
-        publish()
-    }
+    private data class FreshIndex(
+        val mods: Map<String, ModPackageInfo>,
+        val components: Map<String, ComponentPackageInfo>,
+    )
 
     /** Fetches and caches the index; returns null when offline or invalid. */
-    private suspend fun loadFreshIndex(): Map<String, ModPackageInfo>? {
+    private suspend fun loadFreshIndex(): FreshIndex? {
         val text = withContext(Dispatchers.IO) { fetchIndexText() } ?: return null
-        val parsed = parseIndex(text) ?: return null
-        packageIndex = parsed
+        val mods = parseIndex(text) ?: return null
+        val components = parseComponentIndex(text) ?: return null
+        packageIndex = mods
+        componentIndex = components
         withContext(Dispatchers.IO) { indexStore.writeCachedText(text) }
         prefs.edit().putLong(PREF_INDEX_CHECK_MS, System.currentTimeMillis()).apply()
-        return parsed
+        return FreshIndex(mods, components)
     }
 
     private fun fetchIndexText(): String? = try {
@@ -765,6 +1017,70 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         ModIndex.parse(text)
     } catch (e: ModPackageException) {
         null
+    }
+
+    private fun parseComponentIndex(text: String): Map<String, ComponentPackageInfo>? = try {
+        ComponentIndex.parse(text)
+    } catch (e: ModPackageException) {
+        null
+    }
+
+    /**
+     * Reinstalls or updates a downloaded component in [spaceId] before a game
+     * launches, but only where it is active: installed already or marked by a
+     * previous install. Failures never block the game launch.
+     */
+    private suspend fun ensureComponentsForPlay(spaceId: Int) {
+        if (activeComponents.isEmpty()) {
+            activeComponents = withContext(Dispatchers.IO) {
+                componentStore.readAll(componentIndex.keys)
+            }
+        }
+        if (activeComponents.isEmpty()) {
+            return
+        }
+        val editor = prefs.edit()
+        var changed = false
+        for ((id, active) in activeComponents) {
+            val manifest = active.manifest
+            val markerKey = componentMarkerKey(id, spaceId)
+            val wanted = prefs.getBoolean(markerKey, false)
+            for (apk in manifest.apks) {
+                val current = engine.componentVersionName(apk.packageName, spaceId)
+                if (current == null && !wanted) {
+                    continue
+                }
+                if (current == manifest.versionName) {
+                    if (!wanted) {
+                        editor.putBoolean(markerKey, true)
+                        changed = true
+                    }
+                    continue
+                }
+                val file = File(active.directory, apk.file)
+                if (!file.isFile) {
+                    continue
+                }
+                val installed = try {
+                    engine.installComponentApk(file, apk.packageName, spaceId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    false
+                }
+                if (installed) {
+                    if (!wanted) {
+                        editor.putBoolean(markerKey, true)
+                        changed = true
+                    }
+                } else {
+                    Log.w(TAG, "Failed to ensure component $id in space $spaceId")
+                }
+            }
+        }
+        if (changed) {
+            editor.apply()
+        }
     }
 
     private fun readInstalledMods(): Map<String, ModManifest> {
@@ -846,12 +1162,16 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
     }
 
     private fun spaceName(spaceId: Int): String =
-        gamePage?.spaces?.firstOrNull { it.id == spaceId }?.name
+        lastSpaces.firstOrNull { it.id == spaceId }?.name
+            ?: gamePage?.spaces?.firstOrNull { it.id == spaceId }?.name
             ?: if (spaceId == DEFAULT_SPACE_ID) {
                 "Default"
             } else {
                 appContext.getString(R.string.space_numbered, spaceId)
             }
+
+    private fun componentMarkerKey(componentId: String, spaceId: Int): String =
+        "$PREF_COMPONENT_PREFIX${componentId}_space_$spaceId"
 
     private fun loadSelectedSpaces(): MutableMap<String, Int> {
         val map = HashMap<String, Int>()
@@ -872,6 +1192,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         const val TAG = "KiboxBackend"
         const val PREFS_NAME = "kibox"
         const val PREF_SPACE_PREFIX = "space_"
+        const val PREF_COMPONENT_PREFIX = "component_"
         const val PREF_INDEX_CHECK_MS = "index_checked_at"
         const val INDEX_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
         const val INSTALL_ATTEMPTS = 6

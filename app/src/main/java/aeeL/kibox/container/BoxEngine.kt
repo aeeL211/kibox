@@ -1,5 +1,7 @@
 package aeeL.kibox.container
 
+import java.io.File
+
 /**
  * The container operations the host performs. Kept as an interface so the
  * backend can be tested on the JVM without a device or a running engine.
@@ -67,4 +69,13 @@ interface BoxEngine {
         targetId: Int,
         onProgress: (CopyProgress) -> Unit
     ): CopyResult
+
+    /** Installs a component APK from [apk] into [spaceId] for [packageName]. */
+    suspend fun installComponentApk(apk: File, packageName: String, spaceId: Int): Boolean
+
+    /** Returns the installed version name of [packageName] in [spaceId], or null. */
+    suspend fun componentVersionName(packageName: String, spaceId: Int): String?
+
+    /** Removes [packageName] from [spaceId] only; other spaces keep their copy. */
+    suspend fun uninstallComponent(packageName: String, spaceId: Int): Boolean
 }
