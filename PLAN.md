@@ -150,20 +150,32 @@ Aturan:
 ```
 component.json
 apks/gmscore.apk      # microG, hanya lib arm64-v8a, di-zipalign+re-sign BOKU
-LICENSE, NOTICE       # kepatuhan lisensi microG
+LICENSE               # Apache-2.0
+LICENSES/*.txt        # lisensi pihak ketiga microG (Apache-2.0, CC-BY-4.0, CC0-1.0)
+NOTICE                # sumber, pin, ringkasan modifikasi
 ```
 
 `component.json`: `id: "gms"`, `name`, `versionCode/versionName` (versi
 microG), `minKiboxVersion`, daftar `apks` (`package`, `file`, `sha256`),
 `files`.
 
-Pipeline CI komponen:
-1. Versi microG di-pin di repo (URL + sha256) yang mendukung Play Games
-   (achievements, leaderboard, snapshot).
-2. Unduh APK microG (minta persetujuan operator bila >30 MB).
-3. Buang `lib/` selain `arm64-v8a`, zipalign, tanda tangani ulang dengan
-   keystore BOKU, kemas `.kzip` + lisensi.
-4. Publikasikan ke kanal publik + entri index. APK Kibox tidak berubah ukuran.
+Pipeline CI komponen (`components/gms/pin.json` + `build.patch`,
+`docs/COMPONENTS.md`):
+1. Pin source upstream microG: tag `v0.3.19.252432`, commit
+   `998388eba3cc2e09deae4a5387c962e3fc6770e4`, versi `0.3.19.252432` /
+   `252432038`, lisensi Apache-2.0 + `LICENSES/*`. Tidak memakai APK mirror
+   108 MB; build dari source (disetujui operator) agar ukuran bisa dipangkas.
+2. CI menerapkan patch build: hanya `arm64-v8a`, buang modul ML Kit
+   barcode/document scanner (OpenCV, CameraX) + aktivitasnya, buang runtime
+   peta mapbox/vtm, `modules.nearby=false`; commit patch lalu pindahkan tag
+   agar nama/versi microG tetap bersih.
+3. Build `:play-services-core:assembleMapboxDefaultRelease` (JDK 17, SDK 35,
+   build-tools 35.0.0), buang `lib/` non-arm64 + signature lama, zipalign,
+   re-sign dengan keystore BOKU, kemas `.kzip` deterministik + lisensi;
+   gagal bila `.kzip` > 30 MB.
+4. Publikasikan ke kanal publik + entri `components` di `mods.json`; workflow
+   mods dan komponen berbagi concurrency group agar update index tidak balapan.
+   APK Kibox tidak berubah ukuran.
 
 Sisi host:
 - Layar **Komponen**: status, unduh/perbarui, lalu **Pasang ke ruang** per
@@ -171,9 +183,10 @@ Sisi host:
   `uninstallPackageAsUser("com.google.android.gms", spaceId)`.
 - Saat game dibuka di space yang punya microG terpasang/aktif, host pastikan
   paket microG masih terpasang sebelum launch.
-- Engine: port proxy GMS dari fork boku (AuthenticationProxy,
-  GoogleAccountManagerProxy, GmsProxy) ke Bcore gabungan; pembersih GMS lama
-  dari swlBox tidak dipakai (kibox paket baru, tidak ada clone lama).
+- Engine: tiga proxy GMS boku (`AuthenticationProxy`,
+  `GoogleAccountManagerProxy`, `GmsProxy`) terbukti inert/mock dan dihapus di
+  3.3; jalur akun nyata tetap `IAccountManagerProxy` → `BAccountManager`.
+  Pembersih GMS lama dari swlBox tidak dipakai (kibox paket baru).
 - Login Google dilakukan di dalam ruang lewat microG; Play Games login dari
   game diteruskan ke microG.
 - **Catatan risiko microG:** dukungan Play Games microG masih baru. Issue
@@ -195,9 +208,10 @@ Index `mods.json` di kanal publik (di-generate CI):
      "sha256": "<hex>", "minKiboxVersion": 1000, "notes": "..."}
   ],
   "components": [
-    {"id": "gms", "versionCode": 241735000, "versionName": "...",
-     "url": "<https-url>", "size": 23456789, "sha256": "<hex>",
-     "minKiboxVersion": 1000, "notes": "..."}
+    {"id": "gms", "name": "microG (Play Games)", "description": "...",
+     "versionCode": 252432038, "versionName": "0.3.19.252432",
+     "url": "<https-url>", "size": 12345678, "sha256": "<hex>",
+     "minKiboxVersion": 1000, "notes": ["..."]}
   ]
 }
 ```
@@ -333,13 +347,13 @@ kibox/
 
 ### Fase 3 — Komponen microG & Play Games
 
-- [ ] 3.1 Pin versi microG yang mendukung Play Games (achievements/leaderboard/snapshot) + catatan lisensi
-- [ ] 3.2 Workflow komponen: unduh APK microG (persetujuan operator bila >30 MB), pangkas non-arm64, zipalign + re-sign BOKU, kemas `.kzip` + lisensi, update index
-- [ ] 3.3 Pastikan proxy GMS hasil merge Bcore bekerja dengan microG (tanpa cleanup GMS)
-- [ ] 3.4 Host: `ComponentStore`, pasang/hapus microG per space via `installPackageAsUser(File, spaceId)`, layar Komponen, auto-ensure saat launch
-- [ ] 3.5 Tes manual: pasang microG ke space, login akun Google, Play Games login di Boku & SWL, verifikasi save/achievement tersinkron; catat perilaku + caveat #3493
-- [ ] 3.6 Verifikasi APK tetap kecil (microG tidak ada di APK) & komponen tidak diunduh ulang saat reinstall
-- [ ] 3.7 Update Progress Log
+- [x] 3.1 Pin versi microG yang mendukung Play Games (achievements/leaderboard/snapshot) + catatan lisensi: `components/gms/pin.json` (`v0.3.19.252432`, commit `998388eba3cc2e09deae4a5387c962e3fc6770e4`, `0.3.19.252432`/`252432038`, Apache-2.0 + `LICENSES/{Apache-2.0,CC-BY-4.0,CC0-1.0}.txt`), `docs/COMPONENTS.md`, patch build `components/gms/build.patch` lolos `git apply --check`
+- [x] 3.2 Workflow komponen `component.yml`: build microG dari source pinned (disetujui operator, bukan unduh APK 108 MB) + patch (arm64-only, buang scanner ML Kit & runtime peta, `modules.nearby=false`), buang lib non-arm64 + signature lama, zipalign + re-sign BOKU, kemas `.kzip` deterministik + lisensi, batas 30 MB, publish mirror; CI `52905269437` hijau, `.kzip` `gms-252432038.kzip` 21.986.706 byte sha256 `69c331d2bce7e54ccc94ed82b36389f6373a71d6729d32f79c4734c1d08ef986` (APK di dalam 25.623.669 byte, hanya 2 lib arm64: cronet + conscrypt, signature `KIBOX.SF/RSA` + blok v2), entri `components` di `mods.json` + paket di mirror; CI `52905269650` (Publish mods) hijau setelahnya dan tidak menimpa komponen
+- [x] 3.3 Audit proxy GMS hasil merge Bcore: `AuthenticationProxy`, `GoogleAccountManagerProxy`, `GmsProxy` terbukti inert/mock dan dihapus di commit `8c62f5e` (beserta registrasi `HookManager`); jalur akun nyata `IAccountManagerProxy` → `BAccountManager`; terkompilasi & build green di CI `52905269453`
+- [x] 3.4 Host: `ComponentIndex`/`ComponentManifestParser`, `ComponentStore`, `ComponentPackageManager` (unduh HTTPS + progress, ukuran/sha256, cache `packages/` + mirror, ekstraksi aman, restore offline, hapus versi lama), `BoxEngine`/`BlackBoxEngine` (`installComponentApk(File, packageName, spaceId)`, `componentVersionName`, `uninstallComponent`), wiring `RealKiboxBackend` (kartu komponen + status per space, unduh/update/pasang/copot, auto-ensure sebelum launch dengan marker per space, sinkron update + hapus marker saat space dihapus, string pesan), unit test `ComponentIndexTest` + `ComponentPackageManagerTest` lulus di CI `52905269453`
+- [ ] 3.5 Tes manual: pasang microG ke space, login akun Google, Play Games login di Boku & SWL, verifikasi save/achievement tersinkron; catat perilaku + caveat #3493 (menunggu perangkat operator)
+- [x] 3.6 Verifikasi APK tetap kecil (microG tidak ada di APK) & komponen tidak diunduh ulang saat reinstall (otomatis): APK `ci-latest` 1.413.891 byte sha256 `b299fab235a15527e4d21a59e972d200f80c1fa9c0c14841cdd49b9cced9857e`, hanya `lib/arm64-v8a/libkibox.so`, tanpa microG/mod; `restoreCached`/`findCached` diuji tanpa jaringan dan lolos unit test. Reinstall nyata di perangkat tetap dicek di 3.5/2.9
+- [x] 3.7 Update Progress Log
 
 ### Fase 4 — Beach Buggy Racing 2 & game berikutnya (ditunda)
 
@@ -423,3 +437,4 @@ dari `Download/`, lalu salin hanya file yang diintegrasikan ke repo.
 | 2026-12-31 | Bugfix/UI | Log zip `31_12-10-37-15_854.zip` menunjukkan mod Boku terpasang tapi menu tidak muncul karena `ModHost` gagal di `aeeL.mods.Bootstrap.start` (`NoClassDefFoundError: kotlin/jvm/internal/Intrinsics`): APK R8 lama tidak membawa tipe `kotlin.*`, sedangkan `boku-1500.kmod` butuh 21 tipe runtime Kotlin. Fix: keep `kotlin.**` di `app/proguard-rules.pro` + catatan di `docs/MOD_PACKAGE.md`. Sekaligus perbaiki warning `BlackBoxCore.isRunningApplication` (salah cast `BActivityManagerService` ke `ActivityStack`) memakai `BProcessManagerService.getPackageProcessAsUser`, dan tambah ikon game di daftar beranda (`ListRow` dengan `ImageView` + `HomeScreen.iconFor` dari `PackageManager`, fallback `sym_def_app_icon`, cache per paket). Brief ikon aplikasi Kibox dibuat di `.kibox/briefs/kibox-icon-brief.zip` (berisi `BRIEF.md` + 4 referensi resource). Commit `6a35d5a`; CI `52895955800` hijau (Test + Build + Publish release); APK `ci-latest` 1.970.215 byte, sha256 `453f1310dce798f2b07d904ee1a8e198eb31f80ee822ed95d7b67d847f2d2556`, berisi 1.020 tipe `kotlin.*` termasuk seluruh 21 tipe yang dibutuhkan `boku-1500.kmod`, tanpa mod/microG dan hanya `lib/arm64-v8a/libkibox.so`. Warning GMS/PlayCore lain di log berasal dari microG yang belum dipasang (Fase 3). Verifikasi menu Boku, ikon beranda, dan hilangnya warning `isRunningApplication` di perangkat masuk 2.9. |
 | 2026-12-31 | Ikon/UI | Hasil brief ikon Claude ditemukan di `Download/kibox-icon-deliverable.zip` (71.724 byte, sha256 `623859c78aff17eb84e6422888106e3b6c4eb7a480522dc3fc4d6f0bc0ecec14`), divalidasi dan diintegrasikan langsung dari `Download/` (tidak disalin ke workspace; salinan lama di `.kibox/briefs/` dihapus). Validasi: 18 PNG (app_icon/background/foreground × 6 density) sesuai dimensi, legacy/background opaque, foreground RGBA transparan, radius aman foreground maks 32,5 dp (batas 33 dp), XML adaptive sama dengan yang lama, tidak ada perubahan kode/manifest. Commit `98c1b37`; CI `52898070749` hijau; APK `ci-latest` 1.392.723 byte, sha256 `39c6aaed771c954a04aa59cf8466620a617ce19bc33721861fb6c1baaa1605e8`, tetap membawa 1.020 tipe `kotlin.*` tanpa mod/microG dan hanya `lib/arm64-v8a/libkibox.so`; ukuran turun karena aset ikon lama (~590 KB) diganti ikon baru yang jauh lebih kecil (18 ikon terverifikasi pixel-identik di APK). Brief UI/UX Maxxing untuk Claude dibuat di `.kibox/briefs/kibox-uiux-brief.zip` (30 file, sha256 `bca7da4f53ea45822e770e2571b744094cec2538d29a96f2a5220489bda65508`): berisi audit UI saat ini + resource, wajib komunikasi Bahasa Indonesia, diskusi terbuka sebelum membuat plan, dan konfirmasi plan sebelum implementasi. Tampilan ikon di perangkat tetap dicek di 2.9. |
 | 2026-12-31 | Aturan | Catatan operator: deliverable dari Claude tidak disalin ke workspace, cukup tetap di folder `Download/`. Aturan ditambahkan ke `AGENTS.md` dan `PLAN.md`; salinan `kibox-icon-deliverable.zip` dan `kibox-ui-deliverable.zip` di `.kibox/briefs/` dihapus, file asli tetap di `Download/`. |
+| 2026-12-31 | Komponen | Fase 3.1–3.4, 3.6 (otomatis), 3.7 selesai; 3.5 menunggu perangkat operator. Commit `8c62f5e` (hapus 3 proxy GMS inert `GmsProxy`/`GoogleAccountManagerProxy`/`AuthenticationProxy` + registrasinya di `HookManager`), `a1b0e41` (pin microG + `components/gms/build.patch` + `tools/package_component.py`/`test_package_component.py` + `update_mods_index.py` dukung `--component-dist` + `docs/COMPONENTS.md` + workflow `component.yml`, concurrency mirror dibagi dengan `publish.yml`), `a7aaa1d` (host `ComponentIndex`/`ComponentStore`/`ComponentPackageManager`, operasi komponen `BoxEngine`/`BlackBoxEngine`, wiring `RealKiboxBackend` + auto-ensure per space, string, unit test). CI `52905269453` (Build Kibox) hijau: Test + Build; APK `ci-latest` 1.413.891 byte sha256 `b299fab235a15527e4d21a59e972d200f80c1fa9c0c14841cdd49b9cced9857e`, hanya `lib/arm64-v8a/libkibox.so`, tanpa mod/microG. CI `52905269437` (Publish component microG) hijau: build source tag `v0.3.19.252432` (commit pin cocok, versi terhitung `0.3.19.252432`/`252432038`) dengan patch arm64-only + buang scanner ML Kit/runtime peta, re-sign BOKU, hasil `.kzip` 21.986.706 byte (<30 MB) sha256 `69c331d2bce7e54ccc94ed82b36389f6373a71d6729d32f79c4734c1d08ef986`; APK dalam komponen 25.623.669 byte sha256 `2dc874d53c9cbbccbfcaee224675cff41f1947bc7eacb8761631de4232916a49`, hanya `lib/arm64-v8a/libcronet.102.0.5005.125.so` + `libconscrypt_gmscore_jni.so`, berisi `LICENSE`, `LICENSES/*.txt`, `NOTICE`; mirror publik `mods.json` kini punya entri `gms` + `packages/gms-252432038.kzip`. CI `52905269650` (Publish mods) hijau sesudahnya dan mempertahankan entri komponen. Brief UI/UX Maxxing masih menunggu hasil Claude. |
