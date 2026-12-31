@@ -172,7 +172,12 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         for (ProcessRecord processRecord : packageProcessAsUser) {
             ActivityManager.RunningAppProcessInfo runningAppProcessInfo = runningProcessMap.get(processRecord.pid);
             if (runningAppProcessInfo != null) {
+                // The host reports the stub process package (the container app).
+                // Guest code must see its own package and virtual uid here, otherwise
+                // package/UID checks (for example microG GmsServiceBroker) reject it.
                 runningAppProcessInfo.processName = processRecord.processName;
+                runningAppProcessInfo.uid = processRecord.buid;
+                runningAppProcessInfo.pkgList = new String[]{processRecord.info.packageName};
                 appProcessInfo.mAppProcessInfoList.add(runningAppProcessInfo);
             }
         }
