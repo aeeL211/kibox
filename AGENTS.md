@@ -28,6 +28,13 @@ change ready. Vendored `third_party/` code keeps its upstream style.
 
 ## Rules
 
+- **Load the relevant skills before every task.** Always load the skills that
+  match the area being worked on (see Required skills above) before reading,
+  editing, or verifying code; do not skip this because a skill was loaded in an
+  earlier session.
+- **Never use `---` or `===` separator lines in code comments.** Use plain
+  sentences or KDoc paragraphs instead; decorative divider comments are
+  forbidden.
 - **Update `PLAN.md` checklists every session.** Tick boxes only with evidence
   (green CI, test result, device log) and add a Progress Log row. Never mark
   work done without proof.
