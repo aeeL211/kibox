@@ -1,0 +1,157 @@
+# Builds the optional microG component from the pinned upstream source,
+# strips unused runtimes, re-signs it with the Kibox key, and publishes the
+# .kzip plus its index entry to the public mirror repository.
+name: Publish component microG
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'components/**'
+      - 'tools/package_component.py'
+      - 'tools/test_package_component.py'
+      - 'tools/update_mods_index.py'
+      - '.github/workflows/component.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with the mods workflow so both mirror pushes run one at a time.
+concurrency:
+  group: kibox-mirror-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  component:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 35 build tools
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDKM" --sdk_root="$SDK" --install "platforms;android-35" "build-tools;35.0.0"
+          test -d "$SDK/platforms/android-35" \
+            || { echo "::error::Android platform 35 is not installed"; exit 1; }
+          test -x "$SDK/build-tools/35.0.0/apksigner" \
+            || { echo "::error::build-tools 35.0.0 is not installed"; exit 1; }
+
+      - name: Self-check packaging tools
+        run: python3 tools/test_package_component.py
+
+      - name: Build microG from pinned source
+        run: |
+          set -euo pipefail
+          tag=$(python3 -c "import json; print(json.load(open('components/gms/pin.json'))['tag'])")
+          commit=$(python3 -c "import json; print(json.load(open('components/gms/pin.json'))['commit'])")
+          git clone --depth 1 --branch "$tag" https://github.com/microg/GmsCore.git gms-src
+          actual=$(git -C gms-src rev-parse HEAD)
+          test "$actual" = "$commit" \
+            || { echo "::error::microG tag moved: $actual != $commit"; exit 1; }
+          git -C gms-src apply "$GITHUB_WORKSPACE/components/gms/build.patch"
+          printf 'modules.nearby=false\nmodules.hms=false\n' > gms-src/local.properties
+          git -C gms-src add -A
+          git -C gms-src -c user.name="Kibox CI" -c user.email="kibox@localhost" \
+            commit -q -m "Kibox component build patch"
+          git -C gms-src tag -f "$tag"
+          cd gms-src
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
+            :play-services-core:assembleMapboxDefaultRelease
+          apk=$(find play-services-core/build/outputs/apk -name '*.apk' | head -n 1)
+          test -f "$apk" || { echo "::error::microG APK was not produced"; exit 1; }
+          echo "MICROG_APK=$PWD/$apk" >> "$GITHUB_ENV"
+          ls -l "$apk"
+
+      - name: Validate release signing secrets
+        env:
+          BOKU_KEYSTORE_B64: ${{ secrets.BOKU_KEYSTORE_B64 }}
+          BOKU_KEYSTORE_PASS: ${{ secrets.BOKU_KEYSTORE_PASS }}
+          BOKU_KEY_ALIAS: ${{ secrets.BOKU_KEY_ALIAS }}
+          BOKU_KEY_PASS: ${{ secrets.BOKU_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          for name in BOKU_KEYSTORE_B64 BOKU_KEYSTORE_PASS BOKU_KEY_ALIAS BOKU_KEY_PASS; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required repository secret $name"
+              exit 1
+            fi
+          done
+
+      - name: Restore release keystore
+        env:
+          BOKU_KEYSTORE_B64: ${{ secrets.BOKU_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$BOKU_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kibox.jks"
+          echo "KIBOX_KEYSTORE=$RUNNER_TEMP/kibox.jks" >> "$GITHUB_ENV"
+
+      - name: Package .kzip component
+        env:
+          BOKU_KEYSTORE_PASS: ${{ secrets.BOKU_KEYSTORE_PASS }}
+          BOKU_KEY_ALIAS: ${{ secrets.BOKU_KEY_ALIAS }}
+          BOKU_KEY_PASS: ${{ secrets.BOKU_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          python3 tools/package_component.py \
+            --apk "$MICROG_APK" \
+            --pin components/gms/pin.json \
+            --source-dir gms-src \
+            --build-tools "$SDK/build-tools/35.0.0" \
+            --keystore "$KIBOX_KEYSTORE" \
+            --out dist
+          ls -l dist dist/meta
+
+      - name: Upload component artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kibox-component
+          path: |
+            dist/*.kzip
+            dist/meta/*.json
+          if-no-files-found: error
+
+      - name: Publish component to mirror
+        env:
+          MODS_DEPLOY_KEY: ${{ secrets.MODS_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MODS_DEPLOY_KEY:-}" ]; then
+            echo "::error::Missing repository secret MODS_DEPLOY_KEY"
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$MODS_DEPLOY_KEY" > "$HOME/.ssh/kibox-mods"
+          chmod 600 "$HOME/.ssh/kibox-mods"
+          ssh-keyscan github.com >> "$HOME/.ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/kibox-mods -o IdentitiesOnly=yes"
+          rm -rf mirror
+          git clone --depth 1 git@github.com:aeeL211/kibox-mods.git mirror
+          mkdir -p mirror/packages
+          cp dist/*.kzip mirror/packages/
+          python3 tools/update_mods_index.py --component-dist dist --mirror mirror
+          cd mirror
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mods.json packages
+          if git diff --cached --quiet; then
+            echo "Mirror already up to date"
+          else
+            git commit -m "chore: publish microG component from ${GITHUB_SHA::7}"
+            git push origin HEAD:main
+          fi

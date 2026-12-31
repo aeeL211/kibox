@@ -135,13 +135,15 @@ are published:
   "components": [
     {
       "id": "gms",
-      "versionCode": 241735000,
-      "versionName": "...",
-      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-241735000.kzip",
+      "name": "microG (Play Games)",
+      "description": "...",
+      "versionCode": 252432038,
+      "versionName": "0.3.19.252432",
+      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432038.kzip",
       "size": 23456789,
       "sha256": "<hex>",
       "minKiboxVersion": 1000,
-      "notes": ""
+      "notes": ["..."]
     }
   ]
 }
@@ -151,8 +153,7 @@ are published:
 - The host compares `versionCode` against the locally cached index and active
   package to show update badges. Downloads and installs are always explicit
   user actions; there is no silent auto-install.
-- Components (`kzip`, microG) are documented separately when Phase 3 lands;
-  their entry shape in the index is fixed above.
+- Components (`kzip`, microG) are documented in `docs/COMPONENTS.md`.
 
 ## Download, cache, and reinstall behavior
 

@@ -15,8 +15,11 @@ on:
 permissions:
   contents: read
 
+# Mods and components both push to the same mirror; one shared group keeps
+# their index updates from racing each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: kibox-mirror-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:

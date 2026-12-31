@@ -1,0 +1,24 @@
+{
+  "id": "gms",
+  "name": "microG (Play Games)",
+  "description": "Layanan Google Play pengganti untuk login akun dan Play Games di dalam ruang.",
+  "repo": "https://github.com/microg/GmsCore.git",
+  "tag": "v0.3.19.252432",
+  "commit": "998388eba3cc2e09deae4a5387c962e3fc6770e4",
+  "versionCode": 252432038,
+  "versionName": "0.3.19.252432",
+  "package": "com.google.android.gms",
+  "license": "Apache-2.0",
+  "licenseFiles": [
+    "LICENSE",
+    "LICENSES/Apache-2.0.txt",
+    "LICENSES/CC-BY-4.0.txt",
+    "LICENSES/CC0-1.0.txt"
+  ],
+  "minKiboxVersion": 1000,
+  "notes": [
+    "Login Google dan Play Games lewat microG. Dukungan Play Games microG masih parsial.",
+    "Game yang belum punya data Play Games bisa gagal login (microg/GmsCore#3493); inisialisasi sekali dengan Play Games asli.",
+    "ID dukungan (Support ID) belum tersinkron (microg/GmsCore#3492)."
+  ]
+}
