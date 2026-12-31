@@ -1,0 +1,27 @@
+// Host-facing contract for downloadable mods. Mods compileOnly against this
+// module; the host ships it and parses mod.json with the same validation the
+// runtime uses.
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = 'aeeL.kibox.mods'
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
+
+    defaultConfig {
+        minSdk = rootProject.ext.minSdk
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+dependencies {
+    testImplementation libs.junit
+    // Android's org.json is a stub on the local JVM test classpath.
+    testImplementation "org.json:json:20240303"
+}

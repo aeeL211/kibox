@@ -95,6 +95,7 @@ androidComponents {
 
 dependencies {
     implementation project(':engine:Bcore')
+    implementation project(':mods:api')
 
     implementation libs.core.ktx
     implementation libs.androidx.activity.ktx

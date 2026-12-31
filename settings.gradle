@@ -30,8 +30,9 @@ include ':app'
 include ':engine:Bcore'
 include ':engine:black-reflection'
 include ':engine:compiler'
-// Mods are built into downloadable packages (Phase 2) and are never bundled
-// into the host APK, so they are not part of the Phase 1 Gradle build.
+// The host-facing mod contract is small and ships inside the APK. The mod
+// packages themselves become downloadable .kmod archives in Phase 2.
+include ':mods:api'
 // include ':mods:boku'
 // include ':mods:swl'
 
