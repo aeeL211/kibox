@@ -69,6 +69,10 @@ change ready. Vendored `third_party/` code keeps its upstream style.
   Updates to a mod must never require reinstalling Kibox.
 - No old project or upstream branding in the user-facing app; internal engine
   names stay as they are.
+- Claude deliverables stay in `/storage/emulated/0/Download/`. Do not copy
+  deliverable zips or files into the workspace (`.kibox/`, repo, or plan
+  folder); validate from `Download/` and copy only the needed integrated
+  files into the repo.
 - Read `PLAN.md`, `README.md`, and the relevant code before changing anything.
   Keep diffs minimal, keep `third_party/` changes small and explained, and ask
   the operator when a decision is ambiguous, risky, or destructive.
