@@ -67,7 +67,10 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
             throw new RuntimeException("Unable to create process " + providerInfo.name);
         }
         try {
-            return processRecord.bActivityThread.acquireContentProviderClient(providerInfo);
+            // Only authority is used on the guest side; full ProviderInfo carries microG's large metadata.
+            ProviderInfo guestInfo = new ProviderInfo();
+            guestInfo.authority = providerInfo.authority;
+            return processRecord.bActivityThread.acquireContentProviderClient(guestInfo);
         } catch (Throwable t) {
             t.printStackTrace();
             return null;

@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
@@ -287,7 +288,17 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
                 Log.w(TAG, "PackageManager service is null for getApplicationInfo, using fallback");
                 return createFallbackApplicationInfo(packageName, flags, userId);
             }
-            return service.getApplicationInfo(packageName, flags, userId);
+            try {
+                return service.getApplicationInfo(packageName, flags, userId);
+            } catch (RemoteException e) {
+                if ((flags & PackageManager.GET_META_DATA) == 0) {
+                    throw e;
+                }
+                // microG's large metadata bundle can overflow a busy binder buffer; retry without it.
+                Log.w(TAG, "Retrying getApplicationInfo without metadata for " + packageName);
+                return service.getApplicationInfo(packageName,
+                        flags & ~PackageManager.GET_META_DATA, userId);
+            }
         } catch (RemoteException e) {
             Log.e(TAG, "RemoteException in getApplicationInfo for " + packageName, e);
             return createFallbackApplicationInfo(packageName, flags, userId);
