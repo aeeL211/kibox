@@ -339,6 +339,7 @@ object IconPattern {
         107 -> GAMBAR
         108, 109 -> TINGKAT
         110 -> BELI
+        111 -> PENGATURAN
         -1 -> SIMPAN
         -4 -> OPASITAS
         -5 -> UKURAN

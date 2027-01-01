@@ -17,6 +17,7 @@ constexpr jint kSetDecals = 107;
 constexpr jint kSetXp = 108;
 constexpr jint kSetLevel = 109;
 constexpr jint kSetItemAmount = 110;
+constexpr jint kDisableAds = 111;
 }  // namespace feature_number
 
 // Writes one change from the menu into the atomic state. Unknown numbers are

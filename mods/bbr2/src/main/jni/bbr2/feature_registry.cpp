@@ -5,6 +5,7 @@
 
 void applyFeatureChange(jint number, jboolean active, jint value) {
   Features& switchFlag = features();
+  constexpr jint kMaxLevel = 20;
   // Numeric rows load as 0 until the user enters a value; 0 is not a useful
   // target for any of these stats, so treat it as unset like -1.
   const int32_t target = value > 0 ? value : -1;
@@ -24,6 +25,9 @@ void applyFeatureChange(jint number, jboolean active, jint value) {
     case feature_number::kFreeIap:
       switchFlag.freeIap = active;
       break;
+    case feature_number::kDisableAds:
+      switchFlag.disableAds = active;
+      break;
     case feature_number::kSetCoins:
       switchFlag.coins.store(target);
       break;
@@ -37,7 +41,7 @@ void applyFeatureChange(jint number, jboolean active, jint value) {
       switchFlag.xp.store(target);
       break;
     case feature_number::kSetLevel:
-      switchFlag.level.store(target);
+      switchFlag.level.store(target > kMaxLevel ? kMaxLevel : target);
       break;
     case feature_number::kSetItemAmount:
       switchFlag.itemAmount.store(target);

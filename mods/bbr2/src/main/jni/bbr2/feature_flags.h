@@ -13,6 +13,7 @@ struct Features {
   std::atomic<bool> unlockDriverSkins{false};
   std::atomic<bool> unlockCarSkins{false};
   std::atomic<bool> freeIap{false};
+  std::atomic<bool> disableAds{true};
   std::atomic<int32_t> coins{-1};
   std::atomic<int32_t> gems{-1};
   std::atomic<int32_t> decals{-1};

@@ -52,6 +52,10 @@ object FeatureExplanation {
             "Mengisi jumlah item yang dipilih ke nilai yang diisi. Pakai jumlah wajar, lalu " +
                 "matikan sakelar agar jumlah tidak ditimpa terus; mati secara bawaan."
 
+        111 ->
+            "Menonaktifkan iklan interstitial dan rewarded di perangkat ini. Saat iklan " +
+                "dimatikan, hadiah iklan dianggap tidak tersedia; aktif secara bawaan."
+
         -1 -> "Simpan nilai fitur ke preferensi."
 
         -4 -> "Transparansi ikon melayang, 10% sampai 100%."
