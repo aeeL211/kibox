@@ -211,7 +211,7 @@ class ComponentPackageManagerTest {
     @Test
     fun prunesOldCachedArchivesAfterTwoDays() {
         val filesDir = temp.newFolder("files")
-        val packagesDir = File(filesDir, "packages")
+        val packagesDir = File(filesDir, "packages").apply { mkdirs() }
         val mirrorDir = temp.newFolder("mirror")
         val root = temp.newFolder("work")
         val manager = manager(filesDir, packagesDir, mirrorDir)
