@@ -220,6 +220,45 @@ class ModPackageManagerTest {
     }
 
     @Test
+    fun prunesOldCachedArchivesAfterTwoDays() {
+        val filesDir = temp.newFolder("files")
+        val cacheDir = temp.newFolder("cache")
+        val packagesDir = File(filesDir, "packages")
+        val mirrorDir = temp.newFolder("mirror")
+        val root = temp.newFolder("work")
+        val manager = manager(filesDir, cacheDir, packagesDir, mirrorDir)
+        val oldArchive = validArchive(root, versionCode = 1100)
+        manager.extractAndActivate(infoFor(oldArchive, 1100), oldArchive)
+        val newArchive = validArchive(
+            root,
+            versionCode = 1200,
+            manifestJson = manifest(versionCode = 1200),
+        )
+        val info = infoFor(newArchive, 1200)
+        manager.extractAndActivate(info, newArchive)
+        val active = ModStore(filesDir, cacheDir).activePackage("swl")!!
+        val primaryOld = File(packagesDir, "swl-1100.kmod").apply { writeText("old") }
+        val mirrorOld = File(mirrorDir, "swl-1100.kmod").apply { writeText("old") }
+        val primaryNew = File(packagesDir, "swl-1200.kmod").apply { writeText("new") }
+        val mirrorNew = File(mirrorDir, "swl-1200.kmod").apply { writeText("new") }
+        val newer = File(packagesDir, "swl-1300.kmod").apply { writeText("newer") }
+        val dayMs = 24L * 60 * 60 * 1000
+
+        assertTrue(active.directory.setLastModified(System.currentTimeMillis() - dayMs))
+        runBlocking { manager.restoreCached(mapOf("swl" to info)) }
+        assertTrue(primaryOld.exists())
+        assertTrue(mirrorOld.exists())
+
+        assertTrue(active.directory.setLastModified(System.currentTimeMillis() - 3 * dayMs))
+        runBlocking { manager.restoreCached(mapOf("swl" to info)) }
+        assertFalse(primaryOld.exists())
+        assertFalse(mirrorOld.exists())
+        assertTrue(primaryNew.exists())
+        assertTrue(mirrorNew.exists())
+        assertTrue(newer.exists())
+    }
+
+    @Test
     fun restoreCachedExtractsWithoutNetwork() {
         val filesDir = temp.newFolder("files")
         val cacheDir = temp.newFolder("cache")

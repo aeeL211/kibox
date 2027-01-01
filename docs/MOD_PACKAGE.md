@@ -177,3 +177,6 @@ are published:
    failure; a corrupt cache entry is ignored rather than loaded.
 6. When a mod is updated, the old extracted version is removed after the new
    version is active, except while a guest process is still running it.
+7. Cached `.kmod` archives for older versions (primary and mirror) are pruned
+   automatically once the active version has been installed for more than two
+   days. The active version's archive stays cached for reinstall reuse.

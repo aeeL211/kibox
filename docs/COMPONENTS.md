@@ -131,7 +131,9 @@ existing component entries untouched.
   `component.json`, checksum mismatches and APK hash mismatches, and removes
   older extracted versions after a successful update.
 - `RealKiboxBackend` restores cached `.kzip` archives offline on startup and
-  after host updates, so reinstall/update reuses the verified cache.
+  after host updates, so reinstall/update reuses the verified cache. Cached
+  archives for older versions are pruned once the active version has been
+  installed for more than two days; the active archive stays cached.
 - The Components screen lists each component, its per-space state, and the
   caveat notes from the index. Installing into a space calls
   `BlackBoxCore.installPackageAsUser(File, spaceId)`; uninstalling calls

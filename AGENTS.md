@@ -54,6 +54,8 @@ change ready. Vendored `third_party/` code keeps its upstream style.
   evidence instead of idling. Do not push to the watched branch, because the
   workflow concurrency group cancels the in-progress run; keep local work
   uncommitted or commit locally and push after the run finishes.
+- Docs-only updates (`docs/`, `PLAN.md`, `AGENTS.md`) do not wait for CI;
+  commit and push them without watching the workflow.
 - **Update `PLAN.md` checklists every session.** Tick boxes only with evidence
   (green CI, test result, device log) and add a Progress Log row. Never mark
   work done without proof.

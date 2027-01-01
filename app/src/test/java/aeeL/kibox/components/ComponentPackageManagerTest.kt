@@ -209,6 +209,44 @@ class ComponentPackageManagerTest {
     }
 
     @Test
+    fun prunesOldCachedArchivesAfterTwoDays() {
+        val filesDir = temp.newFolder("files")
+        val packagesDir = File(filesDir, "packages")
+        val mirrorDir = temp.newFolder("mirror")
+        val root = temp.newFolder("work")
+        val manager = manager(filesDir, packagesDir, mirrorDir)
+        val oldArchive = validArchive(root, versionCode = 252432038)
+        manager.extractAndActivate(infoFor(oldArchive, 252432038), oldArchive)
+        val newArchive = validArchive(
+            root,
+            versionCode = 252432039,
+            manifestJson = manifest(versionCode = 252432039),
+        )
+        val info = infoFor(newArchive, 252432039)
+        manager.extractAndActivate(info, newArchive)
+        val active = ComponentStore(filesDir).activeComponent("gms")!!
+        val primaryOld = File(packagesDir, "gms-252432038.kzip").apply { writeText("old") }
+        val mirrorOld = File(mirrorDir, "gms-252432038.kzip").apply { writeText("old") }
+        val primaryNew = File(packagesDir, "gms-252432039.kzip").apply { writeText("new") }
+        val mirrorNew = File(mirrorDir, "gms-252432039.kzip").apply { writeText("new") }
+        val newer = File(packagesDir, "gms-252432040.kzip").apply { writeText("newer") }
+        val dayMs = 24L * 60 * 60 * 1000
+
+        assertTrue(active.directory.setLastModified(System.currentTimeMillis() - dayMs))
+        runBlocking { manager.restoreCached(mapOf("gms" to info)) }
+        assertTrue(primaryOld.exists())
+        assertTrue(mirrorOld.exists())
+
+        assertTrue(active.directory.setLastModified(System.currentTimeMillis() - 3 * dayMs))
+        runBlocking { manager.restoreCached(mapOf("gms" to info)) }
+        assertFalse(primaryOld.exists())
+        assertFalse(mirrorOld.exists())
+        assertTrue(primaryNew.exists())
+        assertTrue(mirrorNew.exists())
+        assertTrue(newer.exists())
+    }
+
+    @Test
     fun restoreCachedExtractsWithoutNetwork() {
         val filesDir = temp.newFolder("files")
         val mirrorDir = temp.newFolder("mirror")

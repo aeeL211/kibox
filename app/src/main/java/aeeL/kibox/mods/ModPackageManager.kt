@@ -56,7 +56,15 @@ class ModPackageManager(
     /** Extracts cached packages that are missing from internal storage, offline. */
     suspend fun restoreCached(index: Map<String, ModPackageInfo>) {
         for ((id, info) in index) {
-            if (store.activePackage(id) != null) {
+            val active = store.activePackage(id)
+            if (active != null) {
+                pruneOldArchives(
+                    listOfNotNull(packagesDir, mirrorPackagesDir),
+                    id,
+                    "kmod",
+                    active.manifest.versionCode,
+                    active.directory.lastModified(),
+                )
                 continue
             }
             val cached = findCached(info) ?: continue

@@ -2,6 +2,7 @@ package aeeL.kibox.components
 
 import aeeL.kibox.mods.ModFiles
 import aeeL.kibox.mods.ModPackageException
+import aeeL.kibox.mods.pruneOldArchives
 import aeeL.kibox.ui.PackageState
 import aeeL.kibox.ui.Phase
 import kotlinx.coroutines.CancellationException
@@ -60,7 +61,15 @@ class ComponentPackageManager(
     /** Extracts cached components that are missing from internal storage, offline. */
     suspend fun restoreCached(index: Map<String, ComponentPackageInfo>) {
         for ((id, info) in index) {
-            if (store.activeComponent(id) != null) {
+            val active = store.activeComponent(id)
+            if (active != null) {
+                pruneOldArchives(
+                    listOfNotNull(packagesDir, mirrorPackagesDir),
+                    id,
+                    "kzip",
+                    active.manifest.versionCode,
+                    active.directory.lastModified(),
+                )
                 continue
             }
             val cached = findCached(info) ?: continue
