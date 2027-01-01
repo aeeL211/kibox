@@ -1,6 +1,8 @@
 package top.niunaijun.blackbox.core.system.pm.installer;
 
 
+import android.content.pm.ApplicationInfo;
+
 import java.io.File;
 import java.io.IOException;
 
@@ -13,12 +15,19 @@ import top.niunaijun.blackbox.utils.NativeUtils;
 
 public class CopyExecutor implements Executor {
 
+    public static void copyNativeLibs(BPackageSettings ps) throws Exception {
+        ApplicationInfo ai = ps.pkg.applicationInfo;
+        NativeUtils.copyNativeLibs(
+                BEnvironment.getAppLibDir(ps.pkg.packageName),
+                ps.pkg.baseCodePath,
+                ai != null ? ai.splitSourceDirs : null,
+                ai != null ? ai.splitPublicSourceDirs : null);
+    }
+
     @Override
     public int exec(BPackageSettings ps, InstallOption option, int userId) {
         try {
-            if (!option.isFlag(InstallOption.FLAG_SYSTEM)) {
-                NativeUtils.copyNativeLib(new File(ps.pkg.baseCodePath), BEnvironment.getAppLibDir(ps.pkg.packageName));
-            }
+            copyNativeLibs(ps);
         } catch (Exception e) {
             e.printStackTrace();
             return -1;

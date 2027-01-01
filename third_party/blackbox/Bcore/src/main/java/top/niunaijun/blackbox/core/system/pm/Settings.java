@@ -18,6 +18,7 @@ import java.util.Set;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
+import top.niunaijun.blackbox.core.system.pm.installer.CopyExecutor;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
 import top.niunaijun.blackbox.entity.pm.InstallOption;
 import top.niunaijun.blackbox.utils.FileUtils;
@@ -216,9 +217,19 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
                     BPackageSettings newPkg = reInstallBySystem(packageInfo, bPackageSettings.installOption);
                     bPackageSettings.pkg = newPkg.pkg;
                 }
+                try {
+                    // Older clones were installed without their native
+                    // libraries; copy them now. A failure here must not fall
+                    // into the outer catch, which deletes the whole clone.
+                    CopyExecutor.copyNativeLibs(bPackageSettings);
+                } catch (Throwable e) {
+                    Slog.w(TAG, "native lib copy failed for " + packageName, e);
+                }
             } else {
                 bPackageSettings.pkg.applicationInfo = PackageManagerCompat.generateApplicationInfo(bPackageSettings.pkg, 0, BPackageUserState.create(), 0);
             }
+            bPackageSettings.pkg.applicationInfo.nativeLibraryDir =
+                    BEnvironment.getAppLibDir(packageName).getAbsolutePath();
             bPackageSettings.save();
             mPackages.put(bPackageSettings.pkg.packageName, bPackageSettings);
             Slog.d(TAG, "loaded Package: " + packageName);

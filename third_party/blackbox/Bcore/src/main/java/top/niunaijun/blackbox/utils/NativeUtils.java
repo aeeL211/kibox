@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Enumeration;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -35,6 +37,40 @@ public class NativeUtils {
         }
     }
 
+
+    /**
+     * Copies native libraries from the base APK and every split APK. Apps with
+     * extractNativeLibs=false keep their .so files in the ABI split, so the
+     * base APK alone has no lib/ directory. Existing files of the same size
+     * are skipped, which makes repeated calls cheap.
+     */
+    public static void copyNativeLibs(File nativeLibDir, String baseCodePath,
+                                      String[] splitSourceDirs,
+                                      String[] splitPublicSourceDirs) throws Exception {
+        Set<String> paths = new LinkedHashSet<>();
+        if (baseCodePath != null && !baseCodePath.isEmpty()) {
+            paths.add(baseCodePath);
+        }
+        addPaths(paths, splitSourceDirs);
+        addPaths(paths, splitPublicSourceDirs);
+        for (String path : paths) {
+            File apk = new File(path);
+            if (apk.isFile()) {
+                copyNativeLib(apk, nativeLibDir);
+            }
+        }
+    }
+
+    private static void addPaths(Set<String> paths, String[] sourceDirs) {
+        if (sourceDirs == null) {
+            return;
+        }
+        for (String path : sourceDirs) {
+            if (path != null && !path.isEmpty()) {
+                paths.add(path);
+            }
+        }
+    }
 
     private static boolean findAndCopyNativeLib(ZipFile zipfile, String cpuArch, File nativeLibDir) throws Exception {
         Log.d(TAG, "Try to copy plugin's cup arch: " + cpuArch);
