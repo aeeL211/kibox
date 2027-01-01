@@ -9,16 +9,15 @@
 namespace {
 constexpr const char *kKiboxTag = "KIBOX";
 
-// Java System.loadLibrary callers for these libraries tolerate a missing
-// library: Crashlytics falls back to Java-only crash reporting and Firebase
-// Sessions disables the DataStore shared counter. Everything else in the game
-// ABI is required by Unity, PairIP, Discord or Firebase App.
+// Crashlytics tolerates a missing native library and falls back to Java-only
+// crash reporting. Everything else in the game ABI is required by Unity,
+// PairIP, Discord, Firebase App, or DataStore (SharedCounter fails class init
+// when its library is blocked, crashing Firestore/Firebase background threads).
 constexpr const char *kBlockedLibraries[] = {
         "libcrashlytics.so",
         "libcrashlytics-common.so",
         "libcrashlytics-handler.so",
         "libcrashlytics-trampoline.so",
-        "libdatastore_shared_counter.so",
 };
 
 bool isBlockedLibrary(const char *filename) {
