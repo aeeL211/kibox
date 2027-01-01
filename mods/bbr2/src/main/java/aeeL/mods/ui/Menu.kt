@@ -11,9 +11,6 @@ import aeeL.mods.data.MenuBackend
 import aeeL.mods.domain.FeatureEntry
 import aeeL.mods.domain.FeatureIds
 import aeeL.mods.domain.FeaturePage
-import aeeL.mods.domain.Player
-import aeeL.mods.domain.PlayerRole
-import aeeL.mods.domain.RoomController
 import aeeL.mods.natives.init as bridgeInit
 import aeeL.mods.util.Log
 import android.annotation.SuppressLint
@@ -31,7 +28,6 @@ import android.util.SparseIntArray
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -66,10 +62,6 @@ class Menu(private val context: Context) {
 
         private const val WAIT_INITIAL_MS = 500L
         private const val WAIT_LIB_MS = 600L
-
-        private const val BUTTON_SMALL_INSET_DP = 9f
-
-        private const val WORLD_STAGGER_MS = 55L
 
         private const val OPEN_REFRESH_DELAY_MS = 48L
 
@@ -106,11 +98,6 @@ class Menu(private val context: Context) {
     private val menuDialog: MenuDialog
     private var isDestroyed = false
 
-    private var followButton: Button? = null
-    private var auraButton: Button? = null
-
-    private var auraTap: Runnable? = null
-
     private val displayResetters = ArrayList<Runnable>()
 
     private val tickHandler = Handler(Looper.getMainLooper())
@@ -120,9 +107,6 @@ class Menu(private val context: Context) {
     private var renderHidden = false
 
     private var pageSwapping = false
-
-    private val worldOptionViews = ArrayList<View>()
-    private var isWorldLocalOn = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -208,7 +192,6 @@ class Menu(private val context: Context) {
         if (expandedPanel.visibility != View.VISIBLE) {
             return
         }
-        cancelAuraTap()
         tickHandler.removeCallbacks(refreshOnOpen)
         floatingIcon.container.animate().cancel()
         floatingIcon.container.visibility = View.VISIBLE
@@ -566,7 +549,6 @@ class Menu(private val context: Context) {
     }
 
     private fun renderPaged(pages: List<FeaturePage>) {
-        cancelAuraTap()
         featureContainer.removeAllViews()
         this.pages.clear()
         pageScroll.clear()
@@ -652,18 +634,8 @@ class Menu(private val context: Context) {
                     is FeatureEntry.OnOffButton -> addOnOffButton(layout, entry)
 
                     is FeatureEntry.Spinner -> {
-                        val firstWorld = layout.childCount
                         addText(layout, entry.name)
                         addSpinner(layout, entry)
-                        if (entry.number == FeatureIds.WORLD_BACKGROUND ||
-                            entry.number == FeatureIds.WORLD_TIME ||
-                            entry.number == FeatureIds.WORLD_WEATHER
-                        ) {
-                            for (child in firstWorld until layout.childCount) {
-                                worldOptionViews.add(layout.getChildAt(child))
-                            }
-                            applyWorldOptionVisibility(false)
-                        }
                     }
 
                     is FeatureEntry.TextInput -> addTextInput(layout, entry)
@@ -679,10 +651,6 @@ class Menu(private val context: Context) {
                     is FeatureEntry.Link -> addLinkButton(layout, entry)
 
                     is FeatureEntry.Category -> addCategory(layout, entry.title)
-
-                    is FeatureEntry.PlayerList -> addPlayerList(layout, entry.name)
-
-                    is FeatureEntry.Position -> addPositionRow(layout, entry.name)
 
                     is FeatureEntry.Text ->
                         if (entry.rich) {
@@ -703,21 +671,10 @@ class Menu(private val context: Context) {
         val toggle = AnimatedSwitch(context)
         toggle.contentDescription = featureName
         toggle.isDuplicateParentStateEnabled = true
-        if (featureNumber == FeatureIds.WORLD_LOCAL) {
-            worldOptionViews.clear()
-        }
         toggle.isChecked = backend.toggleValue(entry)
-        if (featureNumber == FeatureIds.WORLD_LOCAL) {
-            isWorldLocalOn = toggle.isChecked
-            applyWorldOptionVisibility(false)
-        }
         toggle.setOnCheckedChangeListener(object : CompoundButton.OnCheckedChangeListener {
             override fun onCheckedChanged(buttonView: CompoundButton, isChecked: Boolean) {
                 backend.saveToggle(entry, isChecked)
-                if (featureNumber == FeatureIds.WORLD_LOCAL) {
-                    isWorldLocalOn = isChecked
-                    applyWorldOptionVisibility(true)
-                }
             }
         })
 
@@ -733,17 +690,6 @@ class Menu(private val context: Context) {
         installExplanation(row, featureNumber, featureName)
         installExplanation(toggle, featureNumber, featureName)
         layout.addView(row)
-    }
-
-    private fun applyWorldOptionVisibility(animate: Boolean) {
-        for (i in 0 until worldOptionViews.size) {
-            Transition.reveal(
-                worldOptionViews[i],
-                isWorldLocalOn,
-                (i / 2) * WORLD_STAGGER_MS,
-                animate
-            )
-        }
     }
 
     private fun addSlider(layout: LinearLayout, entry: FeatureEntry.Slider) {
@@ -857,9 +803,6 @@ class Menu(private val context: Context) {
     }
 
     private fun sliderUnit(featureNumber: Int): String {
-        if (featureNumber == 23 || featureNumber == 24) {
-            return "x"
-        }
         if (featureNumber == FeatureIds.ICON_OPACITY) {
             return "%"
         }
@@ -883,22 +826,8 @@ class Menu(private val context: Context) {
         val box = createButtonBox(IconPattern.iconFor(featureNumber, featureName), button)
         button.setOnClickListener(object : View.OnClickListener {
             override fun onClick(view: View) {
-                when (featureNumber) {
-                    FeatureIds.FORCE_LOAD ->
-                        skipLibraryWait = true
-
-                    FeatureIds.REFRESH_KICK -> {
-                        backend.triggerFlag(entry)
-                        spinIcon(box)
-                        flashConfirm(box)
-                        return
-                    }
-
-                    FeatureIds.REFRESH_KEY -> {
-                        backend.triggerFlag(entry)
-                        flashConfirm(box)
-                        return
-                    }
+                if (featureNumber == FeatureIds.FORCE_LOAD) {
+                    skipLibraryWait = true
                 }
                 backend.trigger(entry)
                 flashConfirm(box)
@@ -979,16 +908,6 @@ class Menu(private val context: Context) {
 
     private fun flashConfirm(box: View) {
         Press.flash(box)
-    }
-
-    private fun spinIcon(box: ViewGroup) {
-        if (box.childCount == 0) {
-            return
-        }
-        val icon = box.getChildAt(0)
-        if (icon is FeatureIcon) {
-            icon.spin()
-        }
     }
 
     private fun addSpinner(layout: LinearLayout, entry: FeatureEntry.Spinner) {
@@ -1396,607 +1315,6 @@ class Menu(private val context: Context) {
         layout.addView(section)
     }
 
-    private class PlayerCard(val player: Player, val view: LinearLayout)
-
-    private class PlayerListState {
-        val card = LinkedHashMap<String, PlayerCard>()
-        var data: List<Player>? = null
-        var empty: TextView? = null
-    }
-
-    @SuppressLint("SetTextI18n")
-    private fun addPlayerList(layout: LinearLayout, featureName: String) {
-        val container = LinearLayout(context)
-        container.orientation = LinearLayout.VERTICAL
-        container.setPadding(dp(2f), dp(2f), dp(2f), dp(4f))
-
-        val titleRow = LinearLayout(context)
-        titleRow.orientation = LinearLayout.HORIZONTAL
-        titleRow.gravity = Gravity.CENTER_VERTICAL
-        titleRow.background = Theme.createRow(context)
-        titleRow.setPadding(0, 0, dp(5f), 0)
-        titleRow.minimumHeight = dp(Theme.TARGET_DP)
-        val paramsTitle = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        paramsTitle.setMargins(0, dp(4f), 0, dp(4f))
-        titleRow.layoutParams = paramsTitle
-
-        titleRow.addView(
-            FeatureIcon(context, IconPattern.PEMAIN, true),
-            LinearLayout.LayoutParams(dp(FeatureIcon.WIDTH_DP.toFloat()), MATCH_PARENT)
-        )
-
-        val columnTitle = LinearLayout(context)
-        columnTitle.orientation = LinearLayout.VERTICAL
-        columnTitle.gravity = Gravity.CENTER_VERTICAL
-        columnTitle.setPadding(0, dp(4f), 0, dp(4f))
-        val title = Theme.createText(context, featureName, Theme.ROW_SP, Theme.TEXT)
-        title.setSingleLine(true)
-        title.ellipsize = TextUtils.TruncateAt.END
-        columnTitle.addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val count = Theme.createText(context, "", Theme.DESC_SP, Theme.MUTED)
-        count.setSingleLine(true)
-        columnTitle.addView(count, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val paramsColumn = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
-        paramsColumn.setMargins(dp(12f), 0, dp(8f), 0)
-        titleRow.addView(columnTitle, paramsColumn)
-        container.addView(titleRow)
-
-        val list = LinearLayout(context)
-        list.orientation = LinearLayout.VERTICAL
-        container.addView(list)
-
-        val visit = createButton("Kunjungi pemain")
-        val visitBox = createButtonBox(IconPattern.PINDAH, visit)
-        visit.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                if (backend.room.selected == null) {
-                    Toast.makeText(context, "Pilih pemain dulu", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                if (backend.room.visit()) {
-                    flashConfirm(visitBox)
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Antrean penuh. Coba lagi",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        })
-        visit.contentDescription = "Kunjungi pemain yang dipilih"
-        (visitBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(10f)
-        container.addView(visitBox)
-
-        val follow = createButton("Ikuti pemain")
-        val followBox = createButtonBox(IconPattern.SENSOR, follow)
-        followButton = follow
-        follow.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                if (backend.room.selected == null) {
-                    Toast.makeText(context, "Pilih pemain dulu", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                if (backend.room.toggleFollow()) {
-                    updateFollowButton()
-                    flashConfirm(followBox)
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Antrean penuh. Coba lagi",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        })
-        follow.contentDescription = "Ikuti pemain yang dipilih dengan kamera bebas"
-        (followBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6f)
-        container.addView(followBox)
-        updateFollowButton()
-
-        val aura = createButton("Aura ledakan")
-        val auraBox = createButtonBox(IconPattern.LEDAKAN, aura)
-        auraButton = aura
-        aura.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                val player = backend.room.selected
-                if (player == null) {
-                    Toast.makeText(context, "Pilih pemain dulu", Toast.LENGTH_SHORT).show()
-                    return
-                }
-                val key = player.key
-                val pending = auraTap
-                if (pending != null) {
-                    tickHandler.removeCallbacks(pending)
-                    auraTap = null
-                    confirmHeavyAura(key, auraBox)
-                    return
-                }
-                val tap = object : Runnable {
-                    override fun run() {
-                        if (auraTap !== this) {
-                            return
-                        }
-                        auraTap = null
-                        if (backend.room.selected?.key != key) {
-                            return
-                        }
-                        if (backend.room.auraTargetKey == key) {
-                            stopAura(auraBox)
-                        } else {
-                            startAura(key, backend.room.selected?.name ?: key, false, auraBox)
-                        }
-                    }
-                }
-                auraTap = tap
-                tickHandler.postDelayed(tap, ViewConfiguration.getDoubleTapTimeout().toLong())
-            }
-        })
-        aura.contentDescription = "Ketuk untuk aura ringan, ketuk dua kali untuk aura merusak"
-        (auraBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6f)
-        container.addView(auraBox)
-        updateAuraButtons()
-
-        val reload = createButton("Muat ulang pemain")
-        val reloadBox = createButtonBox(IconPattern.ULANG, reload)
-        reload.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                val state = list.tag as PlayerListState?
-                if (state != null) {
-                    state.data = null
-                }
-                spinIcon(reloadBox)
-                renderPlayerList(list, count)
-                flashConfirm(reloadBox)
-            }
-        })
-        reload.contentDescription = "Muat ulang daftar pemain"
-        (reloadBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(10f)
-        container.addView(reloadBox)
-
-        val disband = createButton("Tutup room")
-        val disbandBox = createButtonBox(IconPattern.LEDAKAN, disband)
-        disband.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                confirmAction(
-                    "Tutup room",
-                    "Mod akan mengambil alih host lebih dulu, lalu " +
-                        "menendang semua pemain lain. Setelah kamu sendirian, mod menutup " +
-                        "room. Lanjutkan?",
-                    "Tutup",
-                    object : Runnable {
-                        override fun run() {
-                            if (!backend.room.disband()) {
-                                Toast.makeText(
-                                    context,
-                                    "Antrean penuh. Coba lagi",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                )
-            }
-        })
-        disband.contentDescription = "Tutup room"
-        (disbandBox.layoutParams as LinearLayout.LayoutParams).topMargin = dp(6f)
-        container.addView(disbandBox)
-        installExplanation(disbandBox, FeatureIds.FORCE_LOAD, "Tutup room")
-        installExplanation(disband, FeatureIds.FORCE_LOAD, "Tutup room")
-        installExplanation(visitBox, FeatureIds.FORCE_LOAD, "Kunjungi pemain")
-        installExplanation(visit, FeatureIds.FORCE_LOAD, "Kunjungi pemain")
-        installExplanation(followBox, FeatureIds.FORCE_LOAD, "Ikuti pemain")
-        installExplanation(follow, FeatureIds.FORCE_LOAD, "Ikuti pemain")
-        installExplanation(auraBox, FeatureIds.FORCE_LOAD, "Aura ledakan")
-        installExplanation(aura, FeatureIds.FORCE_LOAD, "Aura ledakan")
-        installExplanation(reloadBox, FeatureIds.FORCE_LOAD, "Muat ulang pemain")
-        installExplanation(reload, FeatureIds.FORCE_LOAD, "Muat ulang pemain")
-        installExplanation(titleRow, FeatureIds.FORCE_LOAD, featureName)
-
-        layout.addView(container)
-        renderPlayerList(list, count)
-
-        registerMonitor(object : Runnable {
-            override fun run() {
-                if (renderHidden || list.isShown) {
-                    renderPlayerList(list, count)
-                }
-            }
-        })
-    }
-
-    @SuppressLint("SetTextI18n")
-    private fun renderPlayerList(list: LinearLayout, count: TextView) {
-        var state = list.tag as PlayerListState?
-        if (state == null) {
-            state = PlayerListState()
-            list.removeAllViews()
-            list.tag = state
-        }
-        val players = backend.players()
-        if (players == state.data) {
-            return
-        }
-        val animate = state.data != null && list.isShown
-        state.data = players
-        backend.room.sync(players)
-
-        val byKey = players.associateBy { it.key }
-        val iterator = state.card.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (!byKey.containsKey(entry.key)) {
-                list.removeView(entry.value.view)
-                iterator.remove()
-            }
-        }
-
-        if (state.empty != null) {
-            list.removeView(state.empty)
-            state.empty = null
-        }
-
-        var index = 0
-        for (player in players) {
-            val card = state.card[player.key]
-            if (card != null && card.player == player) {
-                if (list.getChildAt(index) !== card.view) {
-                    list.removeView(card.view)
-                    list.addView(card.view, Math.min(index, list.childCount))
-                }
-            } else {
-                val cardView = createPlayerCard(state, player, card?.player?.watch ?: 0)
-                val joined = card == null && animate
-                if (card != null) {
-                    list.removeView(card.view)
-                }
-                if (joined) {
-                    cardView.visibility = View.GONE
-                }
-                list.addView(cardView, Math.min(index, list.childCount))
-                state.card[player.key] = PlayerCard(player, cardView)
-                if (joined) {
-                    Transition.reveal(cardView, true, 0L, true)
-                }
-            }
-            index++
-        }
-
-        updateFollowButton()
-        updateAuraButtons()
-
-        count.text = if (index == 0) "" else "$index pemain"
-        if (index == 0) {
-            val emptyLabel = Theme.createText(
-                context,
-                "Tidak ada pemain di room ini",
-                Theme.DESC_SP,
-                Theme.MUTED
-            )
-            emptyLabel.gravity = Gravity.CENTER
-            emptyLabel.setPadding(0, dp(14f), 0, dp(14f))
-            list.addView(emptyLabel)
-            state.empty = emptyLabel
-            if (animate) {
-                Transition.appear(emptyLabel, 1f)
-            }
-        }
-    }
-
-    private fun createPlayerCard(
-        state: PlayerListState,
-        player: Player,
-        previousWatch: Int
-    ): LinearLayout {
-        val card = LinearLayout(context)
-        card.orientation = LinearLayout.VERTICAL
-        card.setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
-        val cardParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        cardParams.setMargins(0, 0, 0, dp(6f))
-        card.layoutParams = cardParams
-        card.background = Theme.card(context)
-
-        val nameRow = LinearLayout(context)
-        nameRow.orientation = LinearLayout.HORIZONTAL
-        nameRow.gravity = Gravity.CENTER_VERTICAL
-
-        val nameLabel = Theme.createText(context, player.name, Theme.ROW_SP, Theme.TEXT)
-        nameLabel.setSingleLine(true)
-        nameLabel.ellipsize = TextUtils.TruncateAt.END
-        nameLabel.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
-        nameRow.addView(nameLabel)
-        nameRow.addView(createRoleBadge(player.role.label))
-        if (player.skinCopied) {
-            nameRow.addView(
-                createWatchBadge("skin", (previousWatch and Player.WATCH_SKIN) == 0, 40L)
-            )
-        }
-        if (player.portraitCopied) {
-            nameRow.addView(
-                createWatchBadge(
-                    "potret",
-                    (previousWatch and Player.WATCH_PORTRAIT) == 0,
-                    120L
-                )
-            )
-        }
-        card.addView(nameRow)
-
-        card.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                cancelAuraTap()
-                backend.room.select(player)
-                refreshPlayerSelection(state)
-                updateFollowButton()
-                updateAuraButtons()
-            }
-        })
-        Press.attach(card)
-        setCardSelected(card, isSelected(player), false)
-
-        if (player.role == PlayerRole.SELF) {
-            return card
-        }
-
-        val actionRow = LinearLayout(context)
-        actionRow.orientation = LinearLayout.HORIZONTAL
-        val actionParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        actionParams.setMargins(0, dp(6f), 0, 0)
-        actionRow.layoutParams = actionParams
-        actionRow.addView(
-            createSmallButton(
-                "Copy potret",
-                object : View.OnClickListener {
-                    override fun onClick(view: View) {
-                        if (!backend.room.copyAvatar(player)) {
-                            Toast.makeText(
-                                context,
-                                "Antrean penuh. Coba lagi",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            )
-        )
-        actionRow.addView(
-            createSmallButton(
-                "Copy skin",
-                object : View.OnClickListener {
-                    override fun onClick(view: View) {
-                        if (!backend.room.copySkin(player)) {
-                            Toast.makeText(
-                                context,
-                                "Antrean penuh. Coba lagi",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            )
-        )
-        if (player.role == PlayerRole.HOST) {
-            actionRow.addView(
-                createSmallButton(
-                    "Ambil alih",
-                    object : View.OnClickListener {
-                        override fun onClick(view: View) {
-                            confirmTakeover(player.name)
-                        }
-                    }
-                )
-            )
-        } else if (player.role == PlayerRole.GUEST) {
-            val kickButton = createSmallButton(
-                "Kick",
-                object : View.OnClickListener {
-                    override fun onClick(view: View) {
-                        if (!backend.room.kick(player, false)) {
-                            Toast.makeText(
-                                context,
-                                "Antrean penuh. Coba lagi",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            )
-            kickButton.contentDescription = "Kick sementara untuk " + player.name
-            kickButton.setOnLongClickListener(object : View.OnLongClickListener {
-                override fun onLongClick(view: View): Boolean {
-                    val accepted = backend.room.kick(player, true)
-                    Toast.makeText(
-                        context,
-                        if (accepted) {
-                            "Kick permanen masuk antrean"
-                        } else {
-                            "Antrean penuh. Coba lagi"
-                        },
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    return true
-                }
-            })
-            actionRow.addView(kickButton)
-        }
-        card.addView(actionRow)
-        return card
-    }
-
-    private fun setCardSelected(card: LinearLayout, selected: Boolean, animate: Boolean) {
-        if (!Press.setOn(card, selected, animate)) {
-            card.background = if (selected) Theme.cardSelected(context) else Theme.card(context)
-        }
-    }
-
-    private fun isSelected(player: Player): Boolean = backend.room.selected?.key == player.key
-
-    private fun confirmTakeover(name: String) {
-        confirmAction(
-            "Ambil alih",
-            "Perangkat ini akan meminta server memindahkan master client " +
-                "room ke kamu. Host lama turun menjadi tamu biasa dan tidak ditendang. Kamu " +
-                "menjadi host room. Lanjutkan?",
-            "Ambil alih",
-            object : Runnable {
-                override fun run() {
-                    if (!backend.room.takeover(name)) {
-                        Toast.makeText(
-                            context,
-                            "Antrean penuh. Coba lagi",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            }
-        )
-    }
-
-    private fun confirmAction(title: String, message: String, label: String, action: Runnable) {
-        menuDialog.show(
-            title,
-            message,
-            null,
-            null,
-            MenuDialog.DialogAction(label, action),
-            null,
-            MenuDialog.DialogAction("Batal", null),
-            true
-        )
-    }
-
-    private fun refreshPlayerSelection(state: PlayerListState) {
-        for (card in state.card.values) {
-            setCardSelected(card.view, isSelected(card.player), true)
-        }
-    }
-
-    private fun updateFollowButton() {
-        val button = followButton ?: return
-        button.text = if (backend.room.isFollowingSelected()) {
-            "Berhenti mengikuti"
-        } else {
-            "Ikuti pemain"
-        }
-    }
-
-    private fun updateAuraButtons() {
-        val button = auraButton ?: return
-        val onSelected = backend.room.isAuraOnSelected()
-        button.text = when {
-            onSelected && backend.room.aura == RoomController.Aura.HEAVY -> "Hentikan aura merusak"
-            onSelected -> "Hentikan aura ringan"
-            else -> "Aura ledakan"
-        }
-    }
-
-    private fun confirmHeavyAura(key: String, box: View) {
-        if (backend.room.auraTargetKey == key && backend.room.aura == RoomController.Aura.HEAVY) {
-            stopAura(box)
-            return
-        }
-        val name = backend.room.selected?.name ?: key
-        confirmAction(
-            "Aura merusak",
-            "Ledakan ini menghapus petak dan objek di " +
-                "sekitar pemain yang dipilih. Lanjutkan?",
-            "Mulai",
-            object : Runnable {
-                override fun run() {
-                    startAura(key, name, true, box)
-                }
-            }
-        )
-    }
-
-    private fun cancelAuraTap() {
-        val tap = auraTap ?: return
-        auraTap = null
-        tickHandler.removeCallbacks(tap)
-    }
-
-    private fun startAura(key: String, name: String, heavy: Boolean, box: View) {
-        cancelAuraTap()
-        if (backend.room.startAura(key, name, heavy)) {
-            updateAuraButtons()
-            flashConfirm(box)
-        } else {
-            Toast.makeText(context, "Antrean penuh. Coba lagi", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun stopAura(box: View) {
-        cancelAuraTap()
-        if (backend.room.stopAura()) {
-            updateAuraButtons()
-            flashConfirm(box)
-        } else {
-            Toast.makeText(context, "Antrean penuh. Coba lagi", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun createSmallButton(text: String, listener: View.OnClickListener): Button {
-        val button = Button(context)
-        button.text = text
-        button.setTextSize(13f)
-        button.setAllCaps(false)
-        button.setTextColor(Theme.TEXT)
-        button.typeface = Theme.font(context)
-        button.background = Theme.createSmallButton(context, BUTTON_SMALL_INSET_DP)
-        button.minWidth = 0
-        button.minimumWidth = 0
-        button.minHeight = dp(Theme.TARGET_DP)
-        button.minimumHeight = dp(Theme.TARGET_DP)
-        button.setPadding(dp(8f), 0, dp(8f), 0)
-        button.setSingleLine(true)
-        button.ellipsize = TextUtils.TruncateAt.END
-        button.setStateListAnimator(null)
-        button.setElevation(0f)
-        val weight = button.paint.measureText(text) + dp(18f)
-        val params = LinearLayout.LayoutParams(0, WRAP_CONTENT, weight)
-        params.setMargins(0, 0, dp(6f), 0)
-        button.layoutParams = params
-        button.setOnClickListener(listener)
-        Press.attach(button, button, 0f, BUTTON_SMALL_INSET_DP, Theme.RADIUS_SMALL)
-        return button
-    }
-
-    @SuppressLint("SetTextI18n")
-    private fun createRoleBadge(role: String): TextView {
-        val color: Int
-        if ("host" == role) {
-            color = Theme.ACCENT
-        } else if ("kamu" == role) {
-            color = Theme.ICON_BOX
-        } else {
-            color = Theme.TRACK
-        }
-
-        val textColor = if (color == Theme.ACCENT) Theme.TEXT else Theme.ACTIVE_BORDER
-        val badge = Theme.createText(context, role, 12f, textColor)
-        badge.gravity = Gravity.CENTER
-        badge.setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
-        badge.background = Theme.badge(context, color)
-        val params = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
-        params.setMargins(dp(6f), 0, 0, 0)
-        badge.layoutParams = params
-        return badge
-    }
-
-    private fun createWatchBadge(kind: String, animate: Boolean, delay: Long): TextView {
-        val badge = Theme.createText(context, kind, 12f, Theme.TEXT)
-        badge.gravity = Gravity.CENTER
-        badge.setPadding(dp(6f), dp(2f), dp(6f), dp(2f))
-        badge.background = Theme.badge(context, Theme.SWITCH_ON_TRACK)
-        val params = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
-        params.setMargins(dp(6f), 0, 0, 0)
-        badge.layoutParams = params
-        if (animate) {
-            Transition.appear(badge, 1f, delay)
-        }
-        return badge
-    }
-
     private fun addCategory(layout: LinearLayout, text: String) {
         if (layout === settingsContainer) {
             val title = Theme.createText(context, Html.fromHtml(text), Theme.DESC_SP, Theme.MUTED)
@@ -2065,38 +1383,6 @@ class Menu(private val context: Context) {
         return row
     }
 
-    private fun addPositionRow(layout: LinearLayout, featureName: String) {
-        val column = LinearLayout(context)
-        column.orientation = LinearLayout.VERTICAL
-
-        val title = Theme.createText(context, featureName, Theme.ROW_SP, Theme.TEXT)
-        val value = Theme.createText(
-            context,
-            "Menunggu posisi...",
-            Theme.DESC_SP,
-            Theme.ICON_BOX
-        )
-        column.addView(title)
-        column.addView(value)
-
-        val row = createRow(IconPattern.POSISI, column, null)
-        installExplanation(row, FeatureIds.FORCE_LOAD, featureName)
-        layout.addView(row)
-
-        registerMonitor(object : Runnable {
-            override fun run() {
-                if (renderHidden || row.isShown) {
-                    value.text = formatPosition()
-                }
-            }
-        })
-    }
-
-    private fun formatPosition(): String {
-        val position = backend.position() ?: return "Posisi belum terbaca"
-        return "Koor X: " + position.x + " - Koor Y: " + position.y
-    }
-
     private fun createButton(text: CharSequence): Button {
         val button = Button(context)
         button.text = text
@@ -2163,7 +1449,6 @@ class Menu(private val context: Context) {
     fun destroy() {
         isDestroyed = true
         isTickRunning = false
-        cancelAuraTap()
         tickHandler.removeCallbacksAndMessages(null)
         menuDialog.close()
         expandedPanel.animate().cancel()

@@ -1,17 +1,12 @@
 #include "jni_bridge.h"
 
 #include <dlfcn.h>
-#include <fcntl.h>
-#include <unistd.h>
 
 #include <atomic>
-#include <cstdio>
-#include <cstring>
 
 namespace {
 
 std::atomic<JavaVM*> vmSaved{nullptr};
-std::atomic<jobject> contextSaved{nullptr};
 
 }  // namespace
 
@@ -22,19 +17,6 @@ void setVmJava(JavaVM* vm) { vmSaved.store(vm, std::memory_order_release); }
 jclass klassUnityPlayer() { return nullptr; }
 
 void saveKlassUnityPlayer(JNIEnv* env) { (void)env; }
-
-jobject cachedContext() { return contextSaved.load(std::memory_order_acquire); }
-
-void saveContext(JNIEnv* env, jobject context) {
-  if (!context || contextSaved.load(std::memory_order_acquire)) return;
-  jobject global = env->NewGlobalRef(context);
-  if (!global) return;
-  jobject empty = nullptr;
-  // The activity and application may both pass a context; the loser drops its
-  // own reference so nothing leaks.
-  if (!contextSaved.compare_exchange_strong(empty, global))
-    env->DeleteGlobalRef(global);
-}
 
 JavaVM* findVmJava() {
   JavaVM* saved = vmSaved.load(std::memory_order_acquire);
@@ -58,64 +40,5 @@ bool attachJni(JNIEnv** env, bool* release) {
     return true;
   if (vm->AttachCurrentThread(env, nullptr) != JNI_OK) return false;
   *release = true;
-  return true;
-}
-
-bool rootStorageExternal(char* out, size_t size) {
-  JNIEnv* env = nullptr;
-  bool release = false;
-  if (!attachJni(&env, &release)) return false;
-
-  bool success = false;
-  jclass klassEnv = env->FindClass("android/os/Environment");
-  if (klassEnv) {
-    jmethodID methodRoot = env->GetStaticMethodID(
-        klassEnv, "getExternalStorageDirectory", "()Ljava/io/File;");
-    if (methodRoot) {
-      jobject root = env->CallStaticObjectMethod(klassEnv, methodRoot);
-      if (root) {
-        jclass klassFile = env->FindClass("java/io/File");
-        jmethodID methodPath =
-            klassFile ? env->GetMethodID(klassFile, "getAbsolutePath",
-                                         "()Ljava/lang/String;")
-                      : nullptr;
-        jstring path =
-            methodPath
-                ? static_cast<jstring>(env->CallObjectMethod(root, methodPath))
-                : nullptr;
-        if (path) {
-          const char* character = env->GetStringUTFChars(path, nullptr);
-          if (character) {
-            snprintf(out, size, "%s", character);
-            success = true;
-            env->ReleaseStringUTFChars(path, character);
-          }
-          env->DeleteLocalRef(path);
-        }
-        env->DeleteLocalRef(root);
-      }
-    }
-  }
-  if (env->ExceptionCheck()) env->ExceptionClear();
-  if (release) findVmJava()->DetachCurrentThread();
-  return success;
-}
-
-bool packageApplication(char* out, size_t size) {
-  int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
-  if (fd < 0) return false;
-  char buffer[192];
-  ssize_t n = read(fd, buffer, sizeof(buffer) - 1);
-  close(fd);
-  if (n <= 0) return false;
-  buffer[n] = '\0';
-
-  // Secondary processes append ":name" to the package name, so only the part
-  // before the colon belongs to the app directory.
-  char* pointTwo = strchr(buffer, ':');
-  if (pointTwo) *pointTwo = '\0';
-  size_t len = strlen(buffer);
-  if (len == 0 || len >= size) return false;
-  memcpy(out, buffer, len + 1);
   return true;
 }

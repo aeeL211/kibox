@@ -5,10 +5,6 @@ import aeeL.mods.domain.FeatureEntry
 import aeeL.mods.domain.FeatureIds
 import aeeL.mods.domain.FeaturePage
 import aeeL.mods.domain.MenuGateway
-import aeeL.mods.domain.Player
-import aeeL.mods.domain.PlayerListParser
-import aeeL.mods.domain.PlayerPosition
-import aeeL.mods.domain.RoomController
 import aeeL.mods.util.Log
 import android.content.Context
 
@@ -21,14 +17,6 @@ class MenuBackend(context: Context) {
     private val appContext: Context = context.applicationContext ?: context
     private val preferences: FeaturePreferences
     private val gateway: MenuGateway = NativeMenuGateway()
-
-    // Native returns the same String instance while the room list is unchanged,
-    // so the parse only runs when the game thread stored a different list.
-    private var playerText: String? = null
-    private var playerRows: List<Player> = emptyList()
-
-    /** Room selection, follow, and aura state. */
-    val room = RoomController(gateway)
 
     init {
         FeaturePreferences.appContext = appContext
@@ -47,18 +35,6 @@ class MenuBackend(context: Context) {
 
     fun iconSource(): String? = gateway.loadIconSource()
 
-    fun players(): List<Player> {
-        val text = gateway.loadPlayerList()
-        if (text === playerText) {
-            return playerRows
-        }
-        playerText = text
-        playerRows = PlayerListParser.parse(text)
-        return playerRows
-    }
-
-    fun position(): PlayerPosition? = PlayerPosition.parse(gateway.loadPlayerPosition())
-
     fun toggleValue(entry: FeatureEntry.Toggle): Boolean =
         FeaturePreferences.loadBoolean(entry.number, entry.on)
 
@@ -75,8 +51,8 @@ class MenuBackend(context: Context) {
         } else {
             entry.default
         }
-        // 0 is a valid value for gravity, so the default is only used when this
-        // feature was never saved.
+        // 0 is a valid value, so the default is only used when this feature
+        // was never saved.
         val saved = FeaturePreferences.isSaved(entry.number)
         var value = if (saved) {
             FeaturePreferences.loadInt(entry.number)
@@ -151,11 +127,6 @@ class MenuBackend(context: Context) {
     /** One-shot action: native reads the value once and the row has no on/off state. */
     fun trigger(entry: FeatureEntry.Button) {
         FeaturePreferences.saveInt(entry.number, 0)
-    }
-
-    /** One-shot action whose native flag is a boolean, like the kick and key refresh. */
-    fun triggerFlag(entry: FeatureEntry.Button) {
-        FeaturePreferences.saveBoolean(entry.number, false)
     }
 
     fun iconPositionX(default: Int): Int = readInt(KEY_POSITION_X, default)

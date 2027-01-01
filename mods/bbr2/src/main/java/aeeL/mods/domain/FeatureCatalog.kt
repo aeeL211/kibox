@@ -30,8 +30,6 @@ sealed interface FeatureEntry {
     data class Section(val title: String, val open: Boolean) : FeatureEntry
     data class Link(val name: String, val url: String) : FeatureEntry
     data class Category(val title: String) : FeatureEntry
-    data class PlayerList(val name: String) : FeatureEntry
-    data class Position(val name: String) : FeatureEntry
     data class Text(val text: String, val rich: Boolean) : FeatureEntry
 }
 
@@ -45,15 +43,6 @@ object FeatureIds {
     const val ICON_OPACITY = -4
     const val ICON_SIZE = -5
     const val ICON_SOURCE = -6
-
-    const val WORLD_LOCAL = 31
-    const val WORLD_BACKGROUND = 32
-    const val WORLD_TIME = 33
-    const val WORLD_WEATHER = 34
-
-    const val REFRESH_KICK = 36
-    const val REFRESH_KEY = 37
-    const val FREE_CAM = 38
 
     const val UNLOCK_DRIVERS = 100
     const val UNLOCK_CARS = 101
@@ -205,10 +194,6 @@ object FeatureCatalog {
 
                 "Category" -> FeatureEntry.Category(parts[1])
 
-                "PlayerList" -> FeatureEntry.PlayerList(parts[1])
-
-                "LivePos" -> FeatureEntry.Position(parts[1])
-
                 "RichTextView" -> FeatureEntry.Text(parts[1], false)
 
                 "RichWebView" -> FeatureEntry.Text(parts[1], true)
@@ -276,8 +261,6 @@ object FeatureCatalog {
         is FeatureEntry.Section -> null
         is FeatureEntry.Link -> null
         is FeatureEntry.Category -> null
-        is FeatureEntry.PlayerList -> null
-        is FeatureEntry.Position -> null
         is FeatureEntry.Text -> null
     }
 

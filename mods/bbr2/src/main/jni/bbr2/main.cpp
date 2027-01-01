@@ -8,7 +8,6 @@
 #include "jni_bridge.h"
 #include "log.h"
 #include "mod.h"
-#include "toast.h"
 #include "utils.hpp"
 
 #if !defined(__aarch64__)
@@ -34,7 +33,6 @@ void* worker(void*) {
   // the module table is captured again so crash frames can be named.
   refreshModules();
   LOGI("Hooks installed: %d", countHookInstalled());
-  toastEnter();
   return nullptr;
 }
 

@@ -1,13 +1,12 @@
 #include "menu/menu.hpp"
 
 #include "bbr2/feature_registry.h"
-#include "bbr2/jni_bridge.h"
 #include "menu/feature_list.hpp"
 
 void initMenu(JNIEnv *env, jobject thiz, jobject ctx, jobject title,
               jobject subtitle) {
   (void)thiz;
-  saveContext(env, ctx);
+  (void)ctx;
   setHtmlText(env, title, "BBR2 Menu 1.0");
   setHtmlText(env, subtitle, "Beach Buggy Racing 2");
 }
@@ -53,95 +52,6 @@ jobjectArray getSettingsList(JNIEnv *env, jobject activityObject) {
 jobjectArray getFeatureList(JNIEnv *env, jobject context) {
   (void)context;
   return featureList(env);
-}
-
-// The room hooks are not implemented yet, so the menu gets an empty list.
-jstring getPlayerList(JNIEnv *env, jclass clazz) {
-  (void)clazz;
-  return env->NewStringUTF("");
-}
-
-jstring getPlayerPosition(JNIEnv *env, jclass clazz) {
-  (void)clazz;
-  return env->NewStringUTF("");
-}
-
-jboolean kickPlayer(JNIEnv *env, jclass clazz, jstring key, jstring name,
-                    jboolean permanent) {
-  (void)env;
-  (void)clazz;
-  (void)key;
-  (void)name;
-  (void)permanent;
-  return JNI_FALSE;
-}
-
-jboolean takeoverHost(JNIEnv *env, jclass clazz, jstring name) {
-  (void)env;
-  (void)clazz;
-  (void)name;
-  return JNI_FALSE;
-}
-
-jboolean disbandRoom(JNIEnv *env, jclass clazz) {
-  (void)env;
-  (void)clazz;
-  return JNI_FALSE;
-}
-
-jboolean copyPlayerSkin(JNIEnv *env, jclass clazz, jstring key, jstring name) {
-  (void)env;
-  (void)clazz;
-  (void)key;
-  (void)name;
-  return JNI_FALSE;
-}
-
-jboolean copyPlayerAvatar(JNIEnv *env, jclass clazz, jstring key,
-                          jstring name) {
-  (void)env;
-  (void)clazz;
-  (void)key;
-  (void)name;
-  return JNI_FALSE;
-}
-
-jboolean visitPlayer(JNIEnv *env, jclass clazz, jstring key, jstring name) {
-  (void)env;
-  (void)clazz;
-  (void)key;
-  (void)name;
-  return JNI_FALSE;
-}
-
-jboolean followPlayer(JNIEnv *env, jclass clazz, jstring key, jstring name) {
-  (void)env;
-  (void)clazz;
-  (void)key;
-  (void)name;
-  return JNI_FALSE;
-}
-
-jboolean stopFollowPlayer(JNIEnv *env, jclass clazz) {
-  (void)env;
-  (void)clazz;
-  return JNI_FALSE;
-}
-
-jboolean explosionAura(JNIEnv *env, jclass clazz, jstring key, jstring name,
-                       jboolean heavy) {
-  (void)env;
-  (void)clazz;
-  (void)key;
-  (void)name;
-  (void)heavy;
-  return JNI_FALSE;
-}
-
-jboolean stopExplosionAura(JNIEnv *env, jclass clazz) {
-  (void)env;
-  (void)clazz;
-  return JNI_FALSE;
 }
 
 // Each switch only writes a value. The hook reads it on every call, so no hook

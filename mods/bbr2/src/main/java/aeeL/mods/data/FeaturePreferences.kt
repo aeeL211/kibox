@@ -1,6 +1,5 @@
 package aeeL.mods.data
 
-import aeeL.mods.domain.FeatureIds
 import aeeL.mods.natives.change
 import android.content.Context
 import android.content.SharedPreferences
@@ -153,9 +152,7 @@ class FeaturePreferences private constructor(context: Context?) {
             if (featureNumber == -1) {
                 saveEnabled = enabled
             }
-            // Free cam stays out of the store even when saving is on, because a
-            // stored value is applied again while the game is still loading.
-            if (featureNumber != FeatureIds.FREE_CAM && (saveEnabled || featureNumber < 0)) {
+            if (saveEnabled || featureNumber < 0) {
                 with(appContext).writeBoolean(featureNumber, enabled)
             }
             change(featureNumber, 0, enabled)
@@ -183,13 +180,7 @@ class FeaturePreferences private constructor(context: Context?) {
 
         @JvmStatic
         fun loadBoolean(featureNumber: Int, defaultValue: Boolean): Boolean {
-            // A value stored by an older build is ignored, so free cam always starts
-            // from its row default and never switches itself on during startup.
-            val value = if (featureNumber == FeatureIds.FREE_CAM) {
-                defaultValue
-            } else {
-                with(appContext).readBoolean(featureNumber, defaultValue)
-            }
+            val value = with(appContext).readBoolean(featureNumber, defaultValue)
             if (featureNumber == -1) {
                 saveEnabled = value
             }

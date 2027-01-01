@@ -92,7 +92,6 @@ set(MOD_SOURCES
   "${BBR2_ROOT}/jni_cache.cpp"
   "${BBR2_ROOT}/jni_util.cpp"
   "${BBR2_ROOT}/log.cpp"
-  "${BBR2_ROOT}/toast.cpp"
   "${BBR2_ROOT}/hook_manager.cpp"
   "${BBR2_ROOT}/info.cpp"
   "${BBR2_ROOT}/hooks.cpp"
