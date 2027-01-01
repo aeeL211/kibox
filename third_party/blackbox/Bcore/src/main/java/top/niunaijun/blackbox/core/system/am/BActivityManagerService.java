@@ -234,14 +234,27 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
-    public void getIntentSender(IBinder target, String packageName, int uid, int userId) {
+    public void getIntentSender(IBinder target, String packageName, int uid, Intent targetIntent, int userId) {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mIntentSenderRecords) {
             PendingIntentRecord record = new PendingIntentRecord();
             record.uid = uid;
             record.packageName = packageName;
+            record.targetIntent = targetIntent;
             userSpace.mIntentSenderRecords.put(target, record);
         }
+    }
+
+    @Override
+    public Intent getIntentSenderIntent(IBinder target, int userId) throws RemoteException {
+        UserSpace userSpace = getOrCreateSpaceLocked(userId);
+        synchronized (userSpace.mIntentSenderRecords) {
+            PendingIntentRecord record = userSpace.mIntentSenderRecords.get(target);
+            if (record != null) {
+                return record.targetIntent;
+            }
+        }
+        return null;
     }
 
     @Override

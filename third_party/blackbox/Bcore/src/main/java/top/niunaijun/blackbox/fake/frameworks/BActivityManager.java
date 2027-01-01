@@ -423,12 +423,21 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         return null;
     }
 
-    public void getIntentSender(IBinder target, String packageName, int uid) {
+    public void getIntentSender(IBinder target, String packageName, int uid, Intent targetIntent) {
         try {
-            getService().getIntentSender(target, packageName, uid, BActivityThread.getUserId());
+            getService().getIntentSender(target, packageName, uid, targetIntent, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
         }
+    }
+
+    public Intent getIntentSenderIntent(IBinder target) {
+        try {
+            return getService().getIntentSenderIntent(target, BActivityThread.getUserId());
+        } catch (RemoteException e) {
+            e.printStackTrace();
+        }
+        return null;
     }
 
     public String getPackageForIntentSender(IBinder target) {

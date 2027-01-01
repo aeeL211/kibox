@@ -7,6 +7,7 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.IInterface;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -162,6 +163,44 @@ public class ActivityManagerCommonProxy {
     public static class StartIntentSenderForResult extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("startActivityIntentSender")
+    public static class StartActivityIntentSender extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            // IIntentSender target -> guest intent recorded when the PendingIntent was created.
+            if (BActivityThread.getAppConfig() == null) {
+                return method.invoke(who, args);
+            }
+            IBinder binder = args[1] instanceof IInterface
+                    ? ((IInterface) args[1]).asBinder()
+                    : (args[1] instanceof IBinder ? (IBinder) args[1] : null);
+            if (binder != null) {
+                Intent target = BlackBoxCore.getBActivityManager().getIntentSenderIntent(binder);
+                if (target != null) {
+                    Intent fillInIntent = (Intent) args[3];
+                    String resolvedType = (String) args[4];
+                    IBinder resultTo = (IBinder) args[5];
+                    String resultWho = (String) args[6];
+                    int requestCode = (int) args[7];
+                    int flagsMask = (int) args[8];
+                    int flagsValues = (int) args[9];
+                    Bundle options = (Bundle) args[10];
+                    if (fillInIntent != null) {
+                        target.fillIn(fillInIntent, flagsMask);
+                    }
+                    if (flagsMask != 0) {
+                        target.setFlags((target.getFlags() & ~flagsMask) | (flagsValues & flagsMask));
+                    }
+                    target.setExtrasClassLoader(who.getClass().getClassLoader());
+                    BlackBoxCore.getBActivityManager().startActivityAms(BActivityThread.getUserId(),
+                            target, resolvedType, resultTo, resultWho, requestCode, 0, options);
+                    return 0;
+                }
+            }
             return method.invoke(who, args);
         }
     }

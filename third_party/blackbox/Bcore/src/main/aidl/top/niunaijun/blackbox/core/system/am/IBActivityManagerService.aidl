@@ -55,7 +55,8 @@ interface IBActivityManagerService {
     String getCallingPackage(in IBinder token, int userId);
     ComponentName getCallingActivity(in IBinder token, int userId);
 
-    void getIntentSender(in IBinder target, String packageName, int uid, int userId);
+    void getIntentSender(in IBinder target, String packageName, int uid, in Intent targetIntent, int userId);
+    Intent getIntentSenderIntent(in IBinder target, int userId);
     String getPackageForIntentSender(in IBinder target, int userId);
     int getUidForIntentSender(in IBinder target, int userId);
 }
