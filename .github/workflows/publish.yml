@@ -57,7 +57,8 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --no-watch-fs --console=plain \
             --stacktrace --warning-mode all \
-            :mods:api:assembleRelease :mods:boku:assembleRelease :mods:swl:assembleRelease
+            :mods:api:assembleRelease :mods:boku:assembleRelease :mods:swl:assembleRelease \
+            :mods:bbr2:assembleRelease
 
       - name: Package .kmod archives
         run: |
@@ -66,11 +67,13 @@ jobs:
           api_aar=$(ls mods/api/build/outputs/aar/*.aar | head -n 1)
           boku_aar=$(ls mods/boku/build/outputs/aar/*.aar | head -n 1)
           swl_aar=$(ls mods/swl/build/outputs/aar/*.aar | head -n 1)
+          bbr2_aar=$(ls mods/bbr2/build/outputs/aar/*.aar | head -n 1)
           python3 tools/package_mods.py \
             --sdk "$SDK" \
             --api-aar "$api_aar" \
             --boku-aar "$boku_aar" \
             --swl-aar "$swl_aar" \
+            --bbr2-aar "$bbr2_aar" \
             --out dist
           ls -l dist dist/meta
 

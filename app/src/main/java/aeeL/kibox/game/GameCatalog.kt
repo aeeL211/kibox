@@ -31,6 +31,12 @@ object GameCatalog {
             packageName = "com.maxgames.stickwarlegacy",
             displayName = "Stick War: Legacy",
             modId = "swl"
+        ),
+        GameInfo(
+            id = "bbr2",
+            packageName = "com.vectorunit.cobalt.googleplay",
+            displayName = "Beach Buggy Racing 2",
+            modId = "bbr2"
         )
     )
 

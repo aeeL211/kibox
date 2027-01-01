@@ -36,6 +36,7 @@ include ':engine:compiler'
 include ':mods:api'
 include ':mods:boku'
 include ':mods:swl'
+include ':mods:bbr2'
 
 // The engine modules are vendored third-party code. Their Gradle project names
 // stay as they are; only the directory each one builds from moved.

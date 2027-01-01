@@ -1,0 +1,60 @@
+// The Beach Buggy Racing 2 menu packaged as a downloadable .kmod. The Kotlin
+// sources live under src/main/, so the mod builds without a second repository.
+// Nothing here is bundled into the host APK.
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = 'aeeL.mods'
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
+    // The repo pins one NDK for every module; CI installs exactly this one.
+    ndkVersion = "30.0.16248370"
+
+    defaultConfig {
+        // libbbr2mod.so needs Android 7.0.
+        minSdk = 24
+        // The mod ships one ABI, arm64-v8a only.
+        ndk {
+            abiFilters.add('arm64-v8a')
+        }
+        externalNativeBuild {
+            cmake {
+                arguments.add("-DBBR2_BUILD_COMMIT=" +
+                        (project.findProperty("BBR2_BUILD_COMMIT") ?: "dev"))
+            }
+        }
+    }
+
+    // aeeL.mods.BuildConfig.DEBUG drives logcat and the log header.
+    buildFeatures {
+        buildConfig = true
+    }
+
+    sourceSets {
+        main {
+            // The Kotlin sources live next to the Java layout; AGP's built-in
+            // Kotlin source set has to be pointed at that tree explicitly.
+            kotlin.directories.add("$projectDir/src/main/java")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file("$projectDir/src/main/jni/CMakeLists.txt")
+            // CI installs this exact CMake; the newest one in the SDK repo.
+            version = '4.1.2'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+dependencies {
+    // The host classloader provides the mod contract at runtime.
+    compileOnly project(':mods:api')
+}

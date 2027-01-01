@@ -10,12 +10,19 @@ class GameCatalogTest {
 
     @Test
     fun catalogContainsTheSupportedGames() {
-        assertEquals(listOf("boku", "swl"), GameCatalog.games.map { it.id })
+        assertEquals(listOf("boku", "swl", "bbr2"), GameCatalog.games.map { it.id })
         assertEquals(
-            listOf("com.pixticle.bokuboku", "com.maxgames.stickwarlegacy"),
+            listOf(
+                "com.pixticle.bokuboku",
+                "com.maxgames.stickwarlegacy",
+                "com.vectorunit.cobalt.googleplay"
+            ),
             GameCatalog.games.map { it.packageName }
         )
-        assertEquals(listOf("Boku Boku", "Stick War: Legacy"), GameCatalog.games.map { it.displayName })
+        assertEquals(
+            listOf("Boku Boku", "Stick War: Legacy", "Beach Buggy Racing 2"),
+            GameCatalog.games.map { it.displayName }
+        )
     }
 
     @Test
@@ -36,11 +43,17 @@ class GameCatalogTest {
         assertNotNull(swl)
         assertEquals("swl", swl?.id)
         assertEquals("Stick War: Legacy", swl?.displayName)
+
+        val bbr2 = GameCatalog.byId("bbr2")
+        assertNotNull(bbr2)
+        assertEquals("com.vectorunit.cobalt.googleplay", bbr2?.packageName)
+        assertEquals("bbr2", bbr2?.modId)
+        assertEquals("bbr2", GameCatalog.byPackage("com.vectorunit.cobalt.googleplay")?.id)
     }
 
     @Test
     fun unknownGamesAreNotResolved() {
-        assertNull(GameCatalog.byId("bbr2"))
+        assertNull(GameCatalog.byId("unknown"))
         assertNull(GameCatalog.byPackage("com.example.unknown"))
     }
 

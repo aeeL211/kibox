@@ -11,6 +11,7 @@ constexpr const char *kAudienceNetworkDir = "audience_network";
 constexpr size_t kAudienceNetworkDirLen = 16;
 constexpr const char *kAudienceNetworkPrefix = "audience_network/";
 constexpr size_t kAudienceNetworkPrefixLen = 17;
+constexpr const char *kAudienceNetworkDex = "audience_network.dex";
 
 const char *skipLeadingSlashes(const char *path) {
     if (path == nullptr) {
@@ -40,7 +41,8 @@ bool isAudienceNetworkAsset(const char *path) {
     if (path == nullptr) {
         return false;
     }
-    return strncmp(path, kAudienceNetworkPrefix, kAudienceNetworkPrefixLen) == 0;
+    return strncmp(path, kAudienceNetworkPrefix, kAudienceNetworkPrefixLen) == 0 ||
+           strcmp(path, kAudienceNetworkDex) == 0;
 }
 }  // namespace
 

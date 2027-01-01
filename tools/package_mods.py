@@ -55,6 +55,18 @@ MODS = [
         ],
         "notes": "",
     },
+    {
+        "id": "bbr2",
+        "name": "Beach Buggy Racing 2 Mod",
+        "game": "com.vectorunit.cobalt.googleplay",
+        "versionCode": 100,
+        "versionName": "1.0",
+        "native": "lib/arm64-v8a/libbbr2mod.so",
+        "dex": "classes.dex",
+        "entry": "aeeL.mods.Bootstrap",
+        "settings": [],
+        "notes": "",
+    },
 ]
 
 
@@ -157,13 +169,14 @@ def main() -> None:
     parser.add_argument("--api-aar", required=True, type=pathlib.Path)
     parser.add_argument("--boku-aar", required=True, type=pathlib.Path)
     parser.add_argument("--swl-aar", required=True, type=pathlib.Path)
+    parser.add_argument("--bbr2-aar", required=True, type=pathlib.Path)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
     meta_dir = args.out / "meta"
     meta_dir.mkdir(parents=True, exist_ok=True)
-    aars = {"boku": args.boku_aar, "swl": args.swl_aar}
+    aars = {"boku": args.boku_aar, "swl": args.swl_aar, "bbr2": args.bbr2_aar}
     with tempfile.TemporaryDirectory() as temp_dir:
         work = pathlib.Path(temp_dir)
         api_dir = work / "api-aar"
