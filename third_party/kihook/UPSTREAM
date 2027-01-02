@@ -1,0 +1,4 @@
+repository=https://github.com/bytedance/android-inline-hook.git
+branch=main
+commit=6db881581301733d1a305d21f37b6596a3bf5912
+version=2.0.1

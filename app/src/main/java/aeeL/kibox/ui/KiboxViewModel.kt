@@ -41,6 +41,8 @@ private class UnwiredBackend(message: String) : KiboxBackend {
     override fun createSpace() = Unit
     override fun deleteSpace(spaceId: Int) = Unit
     override fun copySpaceData(sourceId: Int, targetId: Int) = Unit
+    override fun exportSpaceData(gameId: String, spaceId: Int, uri: android.net.Uri) = Unit
+    override fun importSpaceData(gameId: String, spaceId: Int, uri: android.net.Uri) = Unit
     override fun downloadMod() = Unit
     override fun updateMod() = Unit
     override fun removeMod() = Unit
@@ -48,8 +50,7 @@ private class UnwiredBackend(message: String) : KiboxBackend {
     override fun setModSetting(key: String, value: SettingValue) = Unit
     override fun downloadComponent(id: String) = Unit
     override fun updateComponent(id: String) = Unit
-    override fun installComponent(id: String, spaceId: Int) = Unit
-    override fun uninstallComponent(id: String, spaceId: Int) = Unit
+    override fun setComponentEnabled(id: String, enabled: Boolean) = Unit
     override fun loginComponent(id: String, spaceId: Int) = Unit
     override fun openComponentAccounts(id: String, spaceId: Int) = Unit
 }

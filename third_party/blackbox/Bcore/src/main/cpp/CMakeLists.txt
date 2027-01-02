@@ -2,9 +2,10 @@ cmake_minimum_required(VERSION 3.20)
 project(kibox C CXX)
 enable_language(ASM)
 
-# libkibox.so is the container engine only (Bcore). Mods are separate .so
-# files shipped in downloaded .kmod packages, and each mod links its own copy
-# of ShadowHook, so this library does not depend on ShadowHook's hook engine.
+# libkibox.so carries the container engine (Bcore), vendored kihook (renamed
+# ShadowHook) and xdl. Mods are separate .so files shipped in downloaded .kmod
+# packages and resolve kihook/xdl symbols from this library, so they stay
+# small instead of embedding their own hook engine.
 if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
   message(FATAL_ERROR
     "Unsupported ANDROID_ABI='${ANDROID_ABI}'. Kibox ships arm64-v8a only.")
@@ -18,11 +19,10 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# Bcore reads loaded ELFs through the xdl copy vendored by ShadowHook. Only
-# xdl is compiled here; the hook engine itself stays out of libkibox.so.
-set(XDL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../shadowhook/third_party/xdl")
-if(NOT EXISTS "${XDL_DIR}/xdl.c")
-  message(FATAL_ERROR "xdl sources not found in ${XDL_DIR}")
+set(KIHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../kihook")
+set(XDL_DIR "${KIHOOK_DIR}/third_party/xdl")
+if(NOT EXISTS "${KIHOOK_DIR}/kihook.c" OR NOT EXISTS "${XDL_DIR}/xdl.c")
+  message(FATAL_ERROR "kihook sources not found in ${KIHOOK_DIR}")
 endif()
 add_library(xdl STATIC
   "${XDL_DIR}/xdl.c"
@@ -30,9 +30,10 @@ add_library(xdl STATIC
   "${XDL_DIR}/xdl_linker.c"
   "${XDL_DIR}/xdl_lzma.c"
   "${XDL_DIR}/xdl_util.c")
+# Default visibility so the version script can export the xdl entry points
+# that mods resolve from libkibox.so.
 set_target_properties(xdl PROPERTIES
-  POSITION_INDEPENDENT_CODE ON
-  C_VISIBILITY_PRESET hidden)
+  POSITION_INDEPENDENT_CODE ON)
 target_compile_features(xdl PRIVATE c_std_11)
 target_compile_options(xdl PRIVATE
   -Os
@@ -42,6 +43,34 @@ target_compile_options(xdl PRIVATE
   -ffunction-sections
   -fdata-sections)
 target_include_directories(xdl PUBLIC "${XDL_DIR}")
+
+# kihook is upstream ShadowHook renamed for Kibox. sh_jni.c is skipped because
+# the Java wrapper is not shipped; libkibox.so exports the C API directly.
+file(GLOB KIHOOK_SOURCES CONFIGURE_DEPENDS
+  "${KIHOOK_DIR}/*.c"
+  "${KIHOOK_DIR}/arch/arm64/*.c"
+  "${KIHOOK_DIR}/arch/arm64/*.S"
+  "${KIHOOK_DIR}/common/*.c")
+list(FILTER KIHOOK_SOURCES EXCLUDE REGEX "/sh_jni\\.c$")
+add_library(kihook STATIC ${KIHOOK_SOURCES})
+set_target_properties(kihook PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_features(kihook PRIVATE c_std_11)
+target_compile_options(kihook PRIVATE
+  -Os
+  -funwind-tables
+  -fno-stack-protector
+  -fno-ident
+  -ffunction-sections
+  -fdata-sections)
+target_include_directories(kihook PRIVATE
+  "${KIHOOK_DIR}"
+  "${KIHOOK_DIR}/include"
+  "${KIHOOK_DIR}/arch/arm64"
+  "${KIHOOK_DIR}/common"
+  "${XDL_DIR}"
+  "${KIHOOK_DIR}/third_party/bsd"
+  "${KIHOOK_DIR}/third_party/lss")
+target_link_libraries(kihook PRIVATE xdl)
 
 set(BLACKBOX_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/BoxCore.cpp"
@@ -87,8 +116,8 @@ target_link_options(kibox PRIVATE
   -flto
   -Wl,--gc-sections
   -Wl,--icf=safe
-  # Exactly one symbol leaves this library: JNI_OnLoad, which the runtime calls
-  # when NativeCore loads it. The version script hides the engine and xdl.
+  # JNI_OnLoad plus the kihook/xdl APIs for mods leave this library; the
+  # version script hides everything else.
   -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map
   # CI keeps the CMake output for addr2line and AGP strips the copy inside the
   # APK. The build-id ties a crash offset to the exact library.
@@ -103,8 +132,10 @@ target_link_options(kibox PRIVATE
 target_link_libraries(kibox PRIVATE
   -Wl,--whole-archive
   blackbox
+  kihook
+  xdl
   -Wl,--no-whole-archive
-  xdl dl log android z unwind)
+  dl log android z unwind)
 set_target_properties(kibox PROPERTIES
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN ON

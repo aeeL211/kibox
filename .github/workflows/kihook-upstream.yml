@@ -1,0 +1,88 @@
+# Checks whether the vendored kihook pin still matches the latest upstream
+# ShadowHook commit. When stale, opens or updates a single tracking issue.
+name: kihook upstream freshness
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Self-check upstream checker
+        run: python3 tools/test_check_kihook_upstream.py
+
+      - name: Check upstream pin
+        id: check
+        run: |
+          set +e
+          output=$(python3 tools/check_kihook_upstream.py 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          {
+            echo '### kihook upstream check'
+            echo '```'
+            printf '%s\n' "$output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$status" -eq 0 ]; then
+            echo "state=current" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 1 ]; then
+            {
+              echo "state=stale"
+              echo "repository=$(printf '%s\n' "$output" | sed -n 's/^repository: //p' | head -n 1)"
+              echo "branch=$(printf '%s\n' "$output" | sed -n 's/^branch: //p' | head -n 1)"
+              echo "pinned=$(printf '%s\n' "$output" | sed -n 's/^pinned: //p' | head -n 1)"
+              echo "latest=$(printf '%s\n' "$output" | sed -n 's/^latest: //p' | head -n 1)"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "state=check-failed" >> "$GITHUB_OUTPUT"
+            echo "::warning title=kihook upstream check failed::git ls-remote or UPSTREAM parsing failed (exit $status); no issue opened"
+          fi
+
+      - name: Open or update tracking issue
+        if: steps.check.outputs.state == 'stale'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ steps.check.outputs.repository }}
+          BRANCH: ${{ steps.check.outputs.branch }}
+          PINNED: ${{ steps.check.outputs.pinned }}
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          set -euo pipefail
+          title="kihook: sync upstream ShadowHook"
+          body="$(cat <<EOF
+          Vendored \`kihook\` (renamed ShadowHook) is behind upstream.
+
+          - Repository: $REPOSITORY
+          - Branch: $BRANCH
+          - Pinned commit: \`$PINNED\`
+          - Latest upstream commit: \`$LATEST\`
+
+          Sync \`third_party/kihook\` from the latest upstream commit and re-apply the rename from \`shadowhook\` to \`kihook\` plus the \`sh_linker.c\` KIBOX patch, as documented in \`third_party/kihook/README.md\`. Then update \`third_party/kihook/UPSTREAM\` and \`third_party/kihook/README.md\`, and bump the versions of mods affected by the engine update in \`tools/package_mods.py\` and its test. See \`docs/KIHOOK.md\` for the update steps. Close this issue once the sync lands on \`main\`.
+          EOF
+          )"
+          existing=$(gh issue list --state open --limit 100 \
+            --search "kihook sync upstream ShadowHook in:title" \
+            --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+            echo "Updated existing issue #$existing"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

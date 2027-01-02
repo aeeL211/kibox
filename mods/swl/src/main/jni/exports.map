@@ -1,9 +1,12 @@
 /* The runtime resolves JNI_OnLoad by name when Java loads the library. It
- * reads the per-space settings path and starts the hook worker. Everything
- * else, including ShadowHook internals, stays local. */
+ * reads the per-space settings path and starts the hook worker. kihook and xdl
+ * are imported from the host libkibox.so; everything else defined here stays
+ * local. */
 {
   global:
     JNI_OnLoad;
+    kihook_*;
+    xdl_*;
   local:
     *;
 };

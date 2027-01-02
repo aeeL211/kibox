@@ -12,7 +12,7 @@ components are downloadable packages.
 |---|---|
 | `app/` | host app: launcher UI, multi-space container, mod runtime, download manager |
 | `mods/` | mod sources, one directory per mod; built into downloadable packages |
-| `third_party/` | vendored upstream code (Bcore container engine, ShadowHook) |
+| `third_party/` | vendored upstream code (Bcore container engine, kihook/ShadowHook) |
 | `docs/` | package formats and how-to notes |
 | `PLAN.md` | master plan and progress checklist |
 

@@ -9,7 +9,7 @@
 void printLog(char level, const char* file, const char* fmt, ...);
 
 // Path, header fields and debug flag come from Java after System.loadLibrary.
-// The crash handler is installed here, before ShadowHook and before any hook.
+// The crash handler is installed here, before kihook and before any hook.
 void logNativeInit(JNIEnv* env, jclass, jstring path, jstring headerPrefix,
                    jstring headerSuffix, jboolean debug);
 void logNativeCloseForRotation(JNIEnv* env, jclass);
@@ -21,12 +21,12 @@ void logNativeDebugCrash(JNIEnv* env, jclass, jint type);
 void refreshModules();
 
 // Refreshes the module table and installs the signal handlers. The first call
-// comes from logNativeInit; main.cpp calls it again before ShadowHook so the
+// comes from logNativeInit; main.cpp calls it again before kihook so the
 // chain ends at Unity's handler instead of the default action.
 void installCrashLog();
 
 // Records the caller of abort() and __stack_chk_fail() so the next SIGABRT
-// names the code that decided to kill the process. Call after ShadowHook is
+// names the code that decided to kill the process. Call after kihook is
 // ready.
 void installCrashProbe();
 

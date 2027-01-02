@@ -10,10 +10,13 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.env.BEnvironment
 
 /**
  * [BoxEngine] backed by BlackBoxCore. Every call that touches a space or the
@@ -291,6 +294,79 @@ class BlackBoxEngine(private val context: Context) : BoxEngine {
             // instead of claiming a rollback that can no longer happen.
             committed ?: throw e
         }
+    }
+
+    override suspend fun exportSpaceData(
+        packageName: String,
+        spaceId: Int,
+        output: OutputStream
+    ): SpaceArchiveResult = withContext(Dispatchers.IO) {
+        try {
+            val users = BlackBoxCore.get().getUsers()
+            if (users.none { it.id == spaceId }) {
+                return@withContext SpaceArchiveResult.Failed(SpaceArchiveError.SPACE_NOT_FOUND)
+            }
+            archiveResult {
+                exportSpaceArchive(packageName, spaceTrees(packageName, spaceId), output)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            SpaceArchiveResult.Failed(
+                SpaceArchiveError.IO_ERROR,
+                t.message ?: t.javaClass.simpleName
+            )
+        }
+    }
+
+    override suspend fun importSpaceData(
+        packageName: String,
+        spaceId: Int,
+        input: InputStream
+    ): SpaceArchiveResult = withContext(Dispatchers.IO) {
+        try {
+            val users = BlackBoxCore.get().getUsers()
+            if (users.none { it.id == spaceId }) {
+                return@withContext SpaceArchiveResult.Failed(SpaceArchiveError.SPACE_NOT_FOUND)
+            }
+            BlackBoxCore.get().stopPackage(packageName, spaceId)
+            archiveResult {
+                importSpaceArchive(packageName, spaceTrees(packageName, spaceId), input)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            SpaceArchiveResult.Failed(
+                SpaceArchiveError.IO_ERROR,
+                t.message ?: t.javaClass.simpleName
+            )
+        }
+    }
+
+    private fun archiveResult(block: () -> SpaceArchiveResult.Success): SpaceArchiveResult = try {
+        block()
+    } catch (e: InvalidArchiveException) {
+        SpaceArchiveResult.Failed(SpaceArchiveError.INVALID_ARCHIVE, e.message)
+    } catch (t: Throwable) {
+        SpaceArchiveResult.Failed(
+            SpaceArchiveError.IO_ERROR,
+            t.message ?: t.javaClass.simpleName
+        )
+    }
+
+    private fun spaceTrees(packageName: String, spaceId: Int): List<SpaceDataTree> {
+        val hostPaths =
+            if (spaceId == DEFAULT_SPACE_ID) DEFAULT_SPACE_HOST_PATHS else emptySet()
+        return listOf(
+            SpaceDataTree("data", BEnvironment.getDataDir(packageName, spaceId)),
+            SpaceDataTree("de", BEnvironment.getDeDataDir(packageName, spaceId)),
+            SpaceDataTree(
+                "external",
+                BEnvironment.getExternalSpaceDir(spaceId),
+                excludedPaths = hostPaths,
+                protectedPaths = hostPaths,
+            ),
+        )
     }
 
     override suspend fun installComponentApk(

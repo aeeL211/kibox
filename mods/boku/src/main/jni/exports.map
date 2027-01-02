@@ -1,9 +1,11 @@
 /* The mod entry class resolves the native start method by JNI name after
- * loading the library. Everything else, including ShadowHook internals, stays
- * local. */
+ * loading the library. kihook and xdl are imported from the host libkibox.so;
+ * everything else defined here stays local. */
 {
   global:
     Java_aeeL_mods_BootstrapKt_nativeStart;
+    kihook_*;
+    xdl_*;
   local:
     *;
 };

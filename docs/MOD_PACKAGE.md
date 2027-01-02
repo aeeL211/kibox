@@ -10,13 +10,15 @@ fails to load, the game must still run vanilla and the error is logged.
 ```
 mod.json                          required, UTF-8 JSON
 classes.dex                       optional (boku menu UI; swl has none)
-lib/arm64-v8a/lib<id>mod.so       required, arm64-v8a only, links its own ShadowHook statically
+lib/arm64-v8a/lib<id>mod.so       required, arm64-v8a only, resolves kihook/xdl from host libkibox.so
 assets/...                        optional (fonts, icons, data files)
 ```
 
-Only `arm64-v8a` native libraries are allowed. Every native library must be
-self-contained: it must not link or call into `libkibox.so` internals, and it
-does not bundle Bcore.
+Only `arm64-v8a` native libraries are allowed. Mods do not bundle Bcore or a
+hook engine. They include `third_party/kihook/include/kihook.h` (and `xdl.h`
+when needed), link an empty same-soname `libkibox.so` stub with
+`-Wl,-z,undefs -Wl,--no-as-needed` so `DT_NEEDED` records the host library, and
+call only the exported `kihook_*`/`xdl_*` API. See `docs/KIHOOK.md`.
 
 ## `mod.json`
 
@@ -28,8 +30,8 @@ Example:
   "id": "swl",
   "name": "SWL Mod",
   "game": "com.maxgames.stickwarlegacy",
-  "versionCode": 1100,
-  "versionName": "1.1",
+  "versionCode": 1200,
+  "versionName": "1.2",
   "minKiboxVersion": 1000,
   "abi": "arm64-v8a",
   "native": "lib/arm64-v8a/libswlmod.so",
@@ -123,9 +125,9 @@ are published:
     {
       "id": "boku",
       "game": "com.pixticle.bokuboku",
-      "versionCode": 1500,
-      "versionName": "1.5",
-      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/boku-1500.kmod",
+      "versionCode": 1600,
+      "versionName": "1.6",
+      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/boku-1600.kmod",
       "size": 123456,
       "sha256": "<hex>",
       "minKiboxVersion": 1000,
@@ -137,9 +139,9 @@ are published:
       "id": "gms",
       "name": "microG (Play Games)",
       "description": "...",
-      "versionCode": 252432040,
-      "versionName": "0.3.20.252432",
-      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432040.kzip",
+      "versionCode": 252432042,
+      "versionName": "0.3.21.252432",
+      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432042.kzip",
       "size": 23456789,
       "sha256": "<hex>",
       "minKiboxVersion": 1000,
@@ -159,17 +161,16 @@ are published:
 
 1. The host downloads to a temporary file, verifies `size` and `sha256` from
    the index, and renames it atomically into the package cache.
-2. The archive cache is kept outside the extracted files:
-   - `Android/data/aeeL.kibox/files/packages/` (primary; survives APK update
-     and reinstall over the existing install with the same signature)
-   - `/storage/emulated/0/Kibox/packages/` (optional mirror when all-files
-     access is granted; survives a full uninstall)
-3. On startup the host reads its internal cached index, scans both cache roots
+2. The archive cache is kept outside the extracted files at
+   `Android/data/aeeL.kibox/files/packages/` (survives APK update and reinstall
+   over the existing install with the same signature). The old root-sdcard
+   mirror `/storage/emulated/0/Kibox/packages/` is no longer used; leftover
+   Kibox archives there are removed at startup.
+3. On startup the host reads its internal cached index, scans the package cache
    and verifies cached packages against the index sha256 without a network
    request. The index itself is refreshed at most once every six hours
    automatically, or on demand with the update check button; after a full
-   uninstall (which clears the internal index) mirror packages are verified
-   against the freshly fetched index.
+   uninstall the freshly fetched index is used to verify the internal cache.
 4. Reinstalling or updating Kibox reuses cached packages and host-owned state
    (enabled flags, settings, play stats); it must not download a package that is
    already present and valid.
@@ -177,6 +178,6 @@ are published:
    failure; a corrupt cache entry is ignored rather than loaded.
 6. When a mod is updated, the old extracted version is removed after the new
    version is active, except while a guest process is still running it.
-7. Cached `.kmod` archives for older versions (primary and mirror) are pruned
+7. Cached `.kmod` archives for older versions in the package cache are pruned
    automatically once the active version has been installed for more than two
    days. The active version's archive stays cached for reinstall reuse.

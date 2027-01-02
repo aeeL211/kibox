@@ -812,7 +812,7 @@ void logNativeInit(JNIEnv* env, jclass, jstring path, jstring headerPrefix,
     gReady.store(true, std::memory_order_release);
     flushPending(fd);
   }
-  // Installed before ShadowHook and before the first hook. The fd is already
+  // Installed before kihook and before the first hook. The fd is already
   // open, so a crash from here on lands in the file.
   installCrashLog();
 }

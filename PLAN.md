@@ -60,7 +60,7 @@ Status: **Fase 1 selesai untuk 1.1–1.9 dan 1.11; 1.10 verifikasi perangkat men
 | Mod swl | hook native + skema setting (tanpa UI) | `mods/swl/` → `swl-<ver>.kmod` |
 | Komponen microG | APK microG yang sudah dipangkas arm64 + re-sign | pipeline CI → `gms-<ver>.kzip` |
 | Index unduhan | daftar mod + komponen + versi + sha256 | kanal publik (§2.1) |
-| ShadowHook | vendored (identik di kedua repo lama) | `third_party/shadowhook/` |
+| kihook | vendored ShadowHook (rename + patch Kibox), dibangun di host `libkibox.so`; cek upstream mingguan | `third_party/kihook/`, `docs/KIHOOK.md` |
 
 ### 3.2 Prinsip inti
 
@@ -88,12 +88,15 @@ Model baru:
 - Sebelum launch game X di space S: hentikan proses guest game/space lain
   (pool slot proses proxy dipakai bersama semua game), clone/update game X di
   S bila perlu, lalu buka.
-- Layout penyimpanan mengikuti yang lama: data external
-  `Android/data/aeeL.kibox/files` (space n → `spaces/n/files`), OBB di
-  `Android/obb/aeeL.kibox` (space n → `spaces/n`), data internal user n di box.
-  File milik launcher (log, database paket, setting host) ada di root
-  `Android/data/aeeL.kibox/files/` dan tidak pernah ikut tersalin/terhapus
-  oleh operasi space.
+- Layout penyimpanan: data external `Android/data/aeeL.kibox/files` (space n →
+  `spaces/n/files`), OBB di `Android/obb/aeeL.kibox` (space n → `spaces/n`),
+  data aplikasi guest (`data/user/<uid>/<pkg>` dan `data/user_de/<uid>/<pkg>`)
+  di external `Android/data/aeeL.kibox/kibox/`; internal hanya menyimpan
+  APK/lib native guest dan konfigurasi engine kecil. Data internal lama
+  dimigrasi saat boot tanpa menimpa file external yang lebih baru. File milik
+  launcher (log, package cache, komponen, database paket, setting host) ada di
+  root `Android/data/aeeL.kibox/files/` (plus `kibox/` untuk data guest) dan
+  tidak pernah ikut tersalin/terhapus oleh operasi space.
 
 ### 3.4 Format paket mod (`.kmod`)
 
@@ -102,7 +105,7 @@ Zip berisi:
 ```
 mod.json
 classes.dex                 # opsional (boku: UI menu); swl: tidak ada
-lib/arm64-v8a/lib<id>mod.so # hook mod + ShadowHook statis (tanpa Bcore)
+lib/arm64-v8a/lib<id>mod.so # hook mod; kihook/xdl di-resolve dari host libkibox.so
 assets/...                  # opsional (font/ikon)
 ```
 
@@ -114,8 +117,8 @@ Contoh `mod.json`:
   "id": "swl",
   "name": "SWL Mod",
   "game": "com.maxgames.stickwarlegacy",
-  "versionCode": 1100,
-  "versionName": "1.1",
+  "versionCode": 1200,
+  "versionName": "1.2",
   "minKiboxVersion": 1000,
   "abi": "arm64-v8a",
   "native": "lib/arm64-v8a/libswlmod.so",
@@ -181,9 +184,13 @@ Pipeline CI komponen (`components/gms/pin.json` + `build.patch` +
    APK Kibox tidak berubah ukuran.
 
 Sisi host:
-- Layar **Komponen**: status, unduh/perbarui, lalu **Pasang ke ruang** per
-  space via `BlackBoxCore.installPackageAsUser(File apk, spaceId)`; hapus via
-  `uninstallPackageAsUser("com.google.android.gms", spaceId)`.
+- Layar **Komponen**: status, unduh/perbarui, lalu satu tombol global
+  **Aktifkan di semua ruang** yang memasang APK ke semua space via
+  `BlackBoxCore.installPackageAsUser(File apk, spaceId)` (space baru otomatis
+  ikut, start/launch merekonsiliasi); **Nonaktifkan** mencopot via
+  `uninstallPackageAsUser("com.google.android.gms", spaceId)` dari semua space
+  dan menghapus data login tiap space. Satu pref global
+  `component_<id>_enabled`; marker per-space lama dimigrasi.
 - Untuk komponen yang expose Google sign-in (`ComponentAccounts`: hanya `gms`
   dengan APK `com.google.android.gms`), tiap space terpasang punya tombol
   **Login Google** (`org.microg.gms.auth.login.LoginActivity`) dan **Akun**
@@ -191,8 +198,9 @@ Sisi host:
   yang di-resolve lalu dijalankan lewat `BlackBoxEngine.startComponentActivity`
   di space tersebut; semua guest lain dihentikan dulu karena pool slot proses
   container dipakai bersama.
-- Saat game dibuka di space yang punya microG terpasang/aktif, host pastikan
-  paket microG masih terpasang sebelum launch.
+- Saat game dibuka, host pastikan paket microG yang aktif global masih
+  terpasang di space itu sebelum launch; kegagalan dicatat dan tidak memblokir
+  game vanilla.
 - Engine: tiga proxy GMS boku (`AuthenticationProxy`,
   `GoogleAccountManagerProxy`, `GmsProxy`) terbukti inert/mock dan dihapus di
   3.3; jalur akun nyata tetap `IAccountManagerProxy` → `BAccountManager`.
@@ -214,8 +222,8 @@ Index `mods.json` di kanal publik (di-generate CI):
 {
   "schema": 1,
   "mods": [
-    {"id": "boku", "game": "com.pixticle.bokuboku", "versionCode": 1500,
-     "versionName": "1.5", "url": "<https-url>", "size": 123456,
+    {"id": "boku", "game": "com.pixticle.bokuboku", "versionCode": 1600,
+     "versionName": "1.6", "url": "<https-url>", "size": 123456,
      "sha256": "<hex>", "minKiboxVersion": 1000, "notes": "..."}
   ],
   "components": [
@@ -236,9 +244,8 @@ Perilaku:
 - Cache arsip paket (bukan hasil ekstrak):
   1. `Android/data/aeeL.kibox/files/packages/` — bertahan saat update /
      pasang-ulang APK (signature sama), tidak pernah dihapus operasi space.
-  2. Opsional `/storage/emulated/0/Kibox/packages/` — bertahan walau
-     uninstall total, aktif bila izin all-files access diberikan; host memindai
-     kedua root saat start.
+  2. Mirror lama `/storage/emulated/0/Kibox/packages/` tidak dipakai lagi;
+     arsip `.kmod`/`.kzip` sisa Kibox di sana dibersihkan saat start.
 - Reinstall/update Kibox: host memindai cache, verifikasi sha256, daftarkan
   paket tanpa jaringan; state terpasang + setting (di data host yang bertahan)
   dipakai lagi → **tidak ada unduhan ulang**.
@@ -257,9 +264,12 @@ Perilaku:
 - Hapus `cleanupLegacyGms` / jalur uninstall GMS; kibox tidak punya clone lama.
 - Rename makro rilis (`SWL_RELEASE`/`BOKU_RELEASE` → `KIBOX_RELEASE`), nama
   library `kibox`, `NativeCore` memuat `libkibox.so`.
-- `libkibox.so` = Bcore saja (tanpa ShadowHook). Tiap mod `.so` menautkan
-  ShadowHook statis sendiri; satu proses hanya memuat mod game yang berjalan.
-- Export map host: `JNI_OnLoad` + method JNI host yang perlu.
+- `libkibox.so` = Bcore + `kihook` (ShadowHook yang di-rename) + `xdl`. Mod
+  `.so` hanya menyertakan header kihook/xdl dan menautkan stub soname
+  `libkibox.so` kosong; simbol `kihook_*`/`xdl_*` di-resolve dari host saat
+  mod dimuat, sehingga `.so` mod lebih ringan.
+- Export map host: `JNI_OnLoad` + API publik `kihook_*`/`xdl_*`; mod export map
+  hanya entry JNI mod + pattern impor `kihook_*`/`xdl_*`.
 
 ### 3.8 Struktur repo
 
@@ -272,9 +282,9 @@ kibox/
 │  └─ swl/                     # mod swl (native + schema) -> .kmod
 ├─ third_party/
 │  ├─ blackbox/                # Bcore gabungan
-│  └─ shadowhook/
-├─ docs/                       # MOD_PACKAGE.md, COMPONENTS.md, ADDING_GAME.md
-├─ .github/workflows/          # build.yml, publish.yml, component.yml
+│  └─ kihook/                  # ShadowHook di-rename + patch Kibox
+├─ docs/                       # MOD_PACKAGE.md, COMPONENTS.md, ADDING_GAME.md, KIHOOK.md
+├─ .github/workflows/          # build.yml, publish.yml, component.yml, kihook-upstream.yml
 ├─ PLAN.md                     # salinan plan ini (wajib di-update)
 ├─ AGENTS.md
 ├─ README.md
@@ -299,10 +309,12 @@ kibox/
 - **Beranda**: daftar game (nama, status terpasang, jumlah space, versi mod,
   badge update) + pintu ke **Komponen**.
 - **Halaman game**: daftar space, tombol utama buka game, buat/hapus space,
-  salin data, playtime, panel mod (status, Unduh/Perbarui/Hapus, toggle aktif
-  per space, setting dari schema).
-- **Halaman Komponen**: microG — status, unduh/perbarui, pasang/hapus per
-  space, catatan kompatibilitas Play Games.
+  salin data, ekspor/impor data space dalam ZIP lewat file picker Android
+  (SAF/DocumentsUI, tanpa izin storage), playtime, panel mod (status,
+  Unduh/Perbarui/Hapus, toggle aktif per space, setting dari schema).
+- **Halaman Komponen**: microG — status global, unduh/perbarui, satu tombol
+  aktif/nonaktif di semua ruang, login/akun per space, catatan kompatibilitas
+  Play Games.
 - Ikon & tema baru Kibox (tanpa branding lama/BlackBox di permukaan pengguna),
   tetap mirror gaya XML yang ada, portrait + landscape.
 
@@ -383,6 +395,31 @@ kibox/
 - [ ] 5.4 Matriks regresi final: 2 game × vanilla/mod × Default/space tambahan × update × reinstall × microG
 - [ ] 5.5 Tag rilis `v1.0` + artifact final di `.kibox/artifacts`
 - [ ] 5.6 Update Progress Log
+
+### Fase 6 — Permintaan operator Januari 2027
+
+- [ ] 6.1 Pindahkan semua data aplikasi guest VM ke external
+  `Android/data/aeeL.kibox/kibox` (data/user + data/user_de), migrasi aman dari
+  internal tanpa menimpa file external lebih baru, lindungi dari salin/hapus
+  space 0, dan test path/cleanup
+- [ ] 6.2 Perampingan data aplikasi Kibox: cache paket hanya di
+  `Android/data/aeeL.kibox/files/packages/`, mirror root-sdcard lama
+  dibersihkan, arsip versi lama dihapus setelah >2 hari
+- [ ] 6.3 Satu microG global untuk semua ruang: tombol aktif/nonaktif global,
+  pref `component_<id>_enabled`, migrasi marker per-space, instal ke semua
+  space termasuk space baru, rekonsiliasi saat start/launch, disable mencopot
+  dan menghapus data login semua space
+- [ ] 6.4 Impor/ekspor data game per space dalam ZIP lewat file picker Android
+  (SAF), format `manifest.json` + tree `data/`/`de/`/`external/`, tolak
+  zip-slip/prefix asing/duplikat/path host terlindungi, rollback penuh bila
+  gagal, unit test `SpaceArchiveTest`
+- [ ] 6.5 Rename ShadowHook menjadi `kihook` di `third_party/kihook`, bangun di
+  host `libkibox.so`, mod `.so` menautkan stub soname `libkibox.so` sehingga
+  tidak lagi membawa hook engine, checker upstream `tools/check_kihook_upstream.py`
+  + workflow mingguan yang membuka/mengupdate issue, bump versi semua mod
+  (`boku 1600/1.6`, `swl 1200/1.2`, `bbr2 104/1.4`)
+- [ ] 6.6 Verifikasi perangkat operator: data pindah ke external, microG aktif
+  di semua space, ekspor/impor ZIP, mod hasil kihook tetap berfungsi
 
 ---
 

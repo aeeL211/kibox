@@ -59,6 +59,8 @@
     <string name="space_mod_off">mod mati</string>
     <string name="space_add">+ Tambah ruang</string>
     <string name="space_copy">Salin data</string>
+    <string name="space_export">Ekspor data (ZIP)</string>
+    <string name="space_import">Impor data (ZIP)</string>
     <string name="space_delete">Hapus ruang</string>
     <string name="spaces_empty">Belum ada ruang. Tambah ruang untuk mulai bermain.</string>
     <string name="play">▶ Main · %1$s</string>
@@ -82,6 +84,9 @@
     <string name="copy_message">Data di %2$s akan diganti dengan data %1$s. Game di %2$s ditutup dan progres lamanya hilang.</string>
     <string name="copy_maybe_empty">Perhatian: %1$s belum pernah dipasangi game, jadi %2$s bisa menjadi kosong.</string>
     <string name="copy_confirm">Timpa</string>
+    <string name="import_title">Impor data ke %1$s?</string>
+    <string name="import_message">Data game di %1$s akan diganti dengan isi file ZIP. Game ditutup dan progres lamanya hilang.</string>
+    <string name="import_confirm">Impor</string>
 
     <!-- Panel mod -->
     <string name="mod_optional">Mod adalah unduhan opsional. Game tetap bisa dimainkan tanpa mod.</string>
@@ -125,14 +130,24 @@
     <string name="component_cache_note">Diunduh terpisah supaya APK Kibox tetap kecil. File disimpan di cache dan tidak diunduh lagi saat dipasang ulang.</string>
     <string name="note_format">! %1$s</string>
     <string name="section_per_space">ls ruang/</string>
-    <string name="component_download_first">Unduh dulu sebelum memasang ke ruang.</string>
+    <string name="component_download_first">Unduh dulu sebelum mengaktifkan di semua ruang.</string>
     <string name="component_space_installed">Terpasang</string>
     <string name="component_space_version">Terpasang · v%1$s</string>
     <string name="component_space_missing">Belum terpasang</string>
     <string name="component_no_spaces">Belum ada ruang.</string>
     <string name="component_login_google">Login Google</string>
     <string name="component_accounts">Akun</string>
-    <string name="component_login_hint">Login Google dan Play Games tersedia per ruang lewat tombol di bawah.</string>
+    <string name="component_login_hint">Login Google dan Play Games tersedia per ruang lewat tombol di bawah. Satu microG yang sama dipakai semua ruang.</string>
+    <string name="component_enable_all">Aktifkan di semua ruang</string>
+    <string name="component_disable_all">Nonaktifkan di semua ruang</string>
+    <string name="component_enabled_status">● Aktif di semua ruang</string>
+    <string name="component_enabled_note">%1$s aktif di semua ruang</string>
+    <string name="component_enable_failed">Gagal mengaktifkan %1$s di sebagian ruang</string>
+    <string name="component_disabled_note">%1$s dinonaktifkan di semua ruang</string>
+    <string name="component_disable_failed">Gagal menonaktifkan %1$s di sebagian ruang</string>
+    <string name="component_disable_title">Nonaktifkan %1$s?</string>
+    <string name="component_disable_message">%1$s akan dicopot dari semua ruang dan data login Google di setiap ruang ikut terhapus.</string>
+    <string name="component_disable_confirm">Nonaktifkan</string>
     <string name="component_login_description">Login Google di %1$s</string>
     <string name="component_accounts_description">Buka akun Google di %1$s</string>
     <string name="install">Pasang</string>
@@ -180,4 +195,9 @@
     <string name="spaces_gone">Ruang itu sudah tidak ada</string>
     <string name="spaces_copied">Data berhasil disalin ke %1$s</string>
     <string name="spaces_copy_failed">Penyalinan gagal\n%1$s tidak berubah.</string>
+    <string name="space_exported">Data %1$s diekspor ke ZIP</string>
+    <string name="space_export_failed">Ekspor data gagal\nTidak ada data yang diubah.</string>
+    <string name="space_imported">Data game diimpor ke %1$s</string>
+    <string name="space_import_invalid">File ZIP tidak cocok untuk game ini</string>
+    <string name="space_import_failed">Impor data gagal\nData di %1$s tidak berubah.</string>
 </resources>

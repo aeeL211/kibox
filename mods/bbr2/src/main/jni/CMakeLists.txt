@@ -11,8 +11,7 @@ else()
   set(BBR2_BUILD_COMMIT_SHORT "${BBR2_BUILD_COMMIT}")
 endif()
 
-# Every mod source is C++20. The vendored ShadowHook archive keeps the C11
-# dialect it pins on its own target.
+# Every mod source is C++20.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -27,52 +26,26 @@ if(NOT DEFINED ANDROID_ABI OR NOT ANDROID_ABI MATCHES "^arm64-v8a$")
     "Use the NDK toolchain file with arm64-v8a.")
 endif()
 
-# ShadowHook is vendored as source (v2.0.1) and built into libbbr2mod.so as a
-# static archive. Upstream only publishes a shared library through Prefab, but
-# this mod ships as one .so inside its .kmod package; the static build keeps
-# that contract and avoids a second libshadowhook.so in the game process.
-set(SHADOWHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../third_party/shadowhook")
-if(NOT EXISTS "${SHADOWHOOK_DIR}/shadowhook.c")
-  message(FATAL_ERROR "ShadowHook sources not found in ${SHADOWHOOK_DIR}")
+# kihook is compiled into the host libkibox.so, which the container loads in
+# every guest process before the mod. The mod only includes its headers and
+# resolves the symbols from that already-loaded library.
+set(KIHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../third_party/kihook")
+if(NOT EXISTS "${KIHOOK_DIR}/include/kihook.h")
+  message(FATAL_ERROR "kihook headers not found in ${KIHOOK_DIR}")
 endif()
-file(GLOB SHADOWHOOK_SOURCES CONFIGURE_DEPENDS
-  "${SHADOWHOOK_DIR}/*.c"
-  "${SHADOWHOOK_DIR}/arch/arm64/*.c"
-  "${SHADOWHOOK_DIR}/arch/arm64/*.S"
-  "${SHADOWHOOK_DIR}/common/*.c"
-  "${SHADOWHOOK_DIR}/third_party/*/*.c")
-# sh_jni.c defines a JNI_OnLoad and a Java API this mod does not use.
-list(FILTER SHADOWHOOK_SOURCES EXCLUDE REGEX "/sh_jni\\.c$")
-add_library(shadowhook STATIC ${SHADOWHOOK_SOURCES})
-set_target_properties(shadowhook PROPERTIES
-  POSITION_INDEPENDENT_CODE ON
-  C_VISIBILITY_PRESET hidden)
-target_compile_features(shadowhook PRIVATE c_std_11)
-# The same size-oriented flags as upstream, minus -Weverything -Werror. Stack
-# protection is off because the crash probe hooks __stack_chk_fail and the hook
-# engine must never call into that proxy from its own frames.
-target_compile_options(shadowhook PRIVATE
-  -Os
-  -funwind-tables
-  -fno-stack-protector
-  -fno-ident
-  -ffunction-sections
-  -fdata-sections)
-target_include_directories(shadowhook PRIVATE
-  "${SHADOWHOOK_DIR}"
-  "${SHADOWHOOK_DIR}/include"
-  "${SHADOWHOOK_DIR}/arch/arm64"
-  "${SHADOWHOOK_DIR}/common"
-  "${SHADOWHOOK_DIR}/third_party/xdl"
-  "${SHADOWHOOK_DIR}/third_party/bsd"
-  "${SHADOWHOOK_DIR}/third_party/lss")
+
+# An empty same-soname stub adds DT_NEEDED libkibox.so to the mod; the runtime
+# linker binds it to the host library and resolves kihook from there.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/kibox_host_stub.c" "int kibox_host_stub = 0;\n")
+add_library(kibox_host_stub SHARED "${CMAKE_CURRENT_BINARY_DIR}/kibox_host_stub.c")
+set_target_properties(kibox_host_stub PROPERTIES OUTPUT_NAME "kibox")
 
 # File logging is on by default; -DBBR2_LOG=OFF drops it for the smallest .so.
 option(BBR2_LOG "Enable file logging" ON)
 
-# ShadowHook debug logs go to logcat with tag "shadowhook_tag". They are
-# expensive, so keep them off unless a build is being diagnosed.
-option(BBR2_HOOK_DEBUG "Enable ShadowHook debug logs" OFF)
+# kihook debug logs go to logcat with tag "kihook_tag". They are expensive, so
+# keep them off unless a build is being diagnosed.
+option(BBR2_HOOK_DEBUG "Enable kihook debug logs" OFF)
 
 # Native-only mod. JNI_OnLoad reads the host settings path and starts the hooks.
 set(MOD_SOURCES
@@ -89,12 +62,11 @@ add_library(bbr2 SHARED ${MOD_SOURCES})
 target_include_directories(bbr2 PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${BBR2_ROOT}"
-  "${SHADOWHOOK_DIR}/include"
+  "${KIHOOK_DIR}/include"
 )
 
 # Every hook signature has to keep parameters it does not read, so unused
-# parameters are exempt; every other warning is fatal. Only the mod sources
-# are held to this: the vendored ShadowHook archive is upstream code.
+# parameters are exempt; every other warning is fatal.
 set_source_files_properties(${MOD_SOURCES} PROPERTIES
   COMPILE_OPTIONS "-Wall;-Wextra;-Wshadow;-Wno-unused-parameter;-Werror")
 
@@ -118,12 +90,14 @@ target_compile_options(bbr2 PRIVATE
 target_link_options(bbr2 PRIVATE
   -flto
   -Wl,--gc-sections
+  # kihook symbols stay undefined here and resolve from libkibox.so.
+  -Wl,-z,undefs
+  -Wl,--no-as-needed
   # Inline hook engines identify proxies by address. Safe ICF only folds
   # functions whose address is never taken, so two hook proxies stay distinct.
   -Wl,--icf=safe
   # Exactly one symbol leaves this library: JNI_OnLoad, called by System.load.
-  # The version script hides ShadowHook internals, so --exclude-libs is not
-  # needed here.
+  # The version script hides everything else.
   -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map
   # CI keeps the CMake output for addr2line and AGP strips the copy inside the
   # APK. The build-id ties a crash offset to the exact library.
@@ -135,10 +109,10 @@ target_link_options(bbr2 PRIVATE
   -Wl,--pack-dyn-relocs=android
 )
 
-# ShadowHook: static archive built from the vendored source. dl: dlopen,
-# dlsym, dladdr. log: Android logging used by the template, ShadowHook and the
+# kibox_host_stub records DT_NEEDED libkibox.so; kihook resolves from the host.
+# dl: dlopen, dlsym, dladdr. log: Android logging used by the template and the
 # crash handler.
-target_link_libraries(bbr2 PRIVATE shadowhook dl log android z unwind)
+target_link_libraries(bbr2 PRIVATE kibox_host_stub dl log android z unwind)
 
 if(BBR2_HOOK_DEBUG)
   target_compile_definitions(bbr2 PRIVATE BBR2_HOOK_DEBUG)

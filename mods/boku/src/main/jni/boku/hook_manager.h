@@ -2,7 +2,7 @@
 
 #include "targets.h"
 
-// Thin ShadowHook wrapper. Every hook goes through here so initialization, mode
+// Thin kihook wrapper. Every hook goes through here so initialization, mode
 // and failures are logged in one place; callers can leave that feature on
 // vanilla behavior.
 bool initializeHooks();

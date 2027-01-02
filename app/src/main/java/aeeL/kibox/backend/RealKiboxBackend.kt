@@ -14,6 +14,8 @@ import aeeL.kibox.container.CreateSpaceResult
 import aeeL.kibox.container.DEFAULT_SPACE_ID
 import aeeL.kibox.container.DeleteSpaceResult
 import aeeL.kibox.container.PlayStatsStore
+import aeeL.kibox.container.SpaceArchiveError
+import aeeL.kibox.container.SpaceArchiveResult
 import aeeL.kibox.container.SpaceError
 import aeeL.kibox.container.SpaceInfo
 import aeeL.kibox.container.resolveSelectedSpaceId
@@ -27,6 +29,7 @@ import aeeL.kibox.mods.ModPackageInfo
 import aeeL.kibox.mods.ModPackageManager
 import aeeL.kibox.mods.ModSettingSpec
 import aeeL.kibox.mods.ModStore
+import aeeL.kibox.mods.cleanupLegacyMirror
 import aeeL.kibox.ui.ComponentCard
 import aeeL.kibox.ui.ComponentSpace
 import aeeL.kibox.ui.GameCard
@@ -44,6 +47,7 @@ import aeeL.kibox.ui.SpaceCard
 import aeeL.kibox.ui.Tone
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import java.io.File
@@ -85,18 +89,15 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
     private val indexStore = ModIndexStore(appContext.filesDir)
     private val externalFilesDir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
     private val packagesDir = File(externalFilesDir, "packages")
-    private val mirrorPackagesDir = File(MIRROR_PACKAGES_DIR)
     private val packageManager = ModPackageManager(
         appContext.filesDir,
         appContext.cacheDir,
         packagesDir,
-        mirrorPackagesDir,
     )
     private val componentStore = ComponentStore(appContext.filesDir)
     private val componentPackageManager = ComponentPackageManager(
         appContext.filesDir,
         packagesDir,
-        mirrorPackagesDir,
     )
     private var packageIndex: Map<String, ModPackageInfo> = emptyMap()
     private var componentIndex: Map<String, ComponentPackageInfo> = emptyMap()
@@ -134,12 +135,14 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 componentIndex = cachedComponents
             }
             withContext(Dispatchers.IO) {
+                cleanupLegacyMirror(File(LEGACY_MIRROR_PACKAGES_DIR))
                 packageManager.restoreCached(packageIndex)
                 componentPackageManager.restoreCached(componentIndex)
                 installedMods = readInstalledMods()
                 activeComponents = componentStore.readAll(componentIndex.keys)
             }
             publish()
+            reconcileEnabledComponents()
             if (System.currentTimeMillis() - prefs.getLong(PREF_INDEX_CHECK_MS, 0L) >=
                 INDEX_CHECK_INTERVAL_MS
             ) {
@@ -152,6 +155,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                         activeComponents = componentStore.readAll(componentIndex.keys)
                     }
                     publish()
+                    reconcileEnabledComponents()
                 }
             }
         }
@@ -201,6 +205,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             spaces = spaces,
             notes = info.notes,
             authSupported = authSupported,
+            enabled = isComponentEnabled(info.id),
         )
     }
 
@@ -548,7 +553,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             publish()
             return@runBusy
         }
-        ensureComponentsForPlay(spaceId)
+        ensureEnabledComponentsForSpace(spaceId)
         val launched = try {
             engine.launch(info.packageName, spaceId)
         } catch (e: CancellationException) {
@@ -614,6 +619,7 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                     selectedSpaces[currentMode.gameId] = result.space.id
                     persistSelection(currentMode.gameId, result.space.id)
                 }
+                ensureEnabledComponentsForSpace(result.space.id)
                 setNote(
                     Tone.OK,
                     appContext.getString(R.string.spaces_created, result.space.name)
@@ -642,12 +648,6 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                         playStats = null
                     )
                 }
-                val keys = (componentIndex.keys + activeComponents.keys).distinct()
-                val editor = prefs.edit()
-                for (componentId in keys) {
-                    editor.remove(componentMarkerKey(componentId, spaceId))
-                }
-                editor.apply()
                 setNote(Tone.OK, appContext.getString(R.string.spaces_deleted, name))
                 publish()
             }
@@ -684,6 +684,95 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                     appContext.getString(R.string.spaces_copy_failed, targetName)
                 }
                 setNote(Tone.ERR, message)
+            }
+        }
+        publish()
+    }
+
+    override fun exportSpaceData(gameId: String, spaceId: Int, uri: Uri) = runBusy {
+        val info = GameCatalog.byId(gameId) ?: return@runBusy
+        val targetName = spaceName(spaceId)
+        val result = withContext(Dispatchers.IO) {
+            val stream = try {
+                appContext.contentResolver.openOutputStream(uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            } ?: return@withContext SpaceArchiveResult.Failed(
+                SpaceArchiveError.IO_ERROR,
+                "Cannot open output"
+            )
+            try {
+                engine.exportSpaceData(info.packageName, spaceId, stream)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                SpaceArchiveResult.Failed(SpaceArchiveError.IO_ERROR, t.message)
+            } finally {
+                try {
+                    stream.close()
+                } catch (ignored: Throwable) {
+                    // The archive is already written; closing again is harmless.
+                }
+            }
+        }
+        when (result) {
+            is SpaceArchiveResult.Success -> setNote(
+                Tone.OK,
+                appContext.getString(R.string.space_exported, targetName)
+            )
+            is SpaceArchiveResult.Failed -> {
+                if (result.error == SpaceArchiveError.SPACE_NOT_FOUND) {
+                    setNote(Tone.WARN, appContext.getString(R.string.spaces_gone))
+                } else {
+                    setNote(Tone.ERR, appContext.getString(R.string.space_export_failed))
+                }
+            }
+        }
+        publish()
+    }
+
+    override fun importSpaceData(gameId: String, spaceId: Int, uri: Uri) = runBusy {
+        val info = GameCatalog.byId(gameId) ?: return@runBusy
+        val targetName = spaceName(spaceId)
+        val result = withContext(Dispatchers.IO) {
+            val stream = try {
+                appContext.contentResolver.openInputStream(uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            } ?: return@withContext SpaceArchiveResult.Failed(
+                SpaceArchiveError.IO_ERROR,
+                "Cannot open input"
+            )
+            try {
+                engine.importSpaceData(info.packageName, spaceId, stream)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                SpaceArchiveResult.Failed(SpaceArchiveError.IO_ERROR, t.message)
+            } finally {
+                try {
+                    stream.close()
+                } catch (ignored: Throwable) {
+                    // The archive is already read; closing again is harmless.
+                }
+            }
+        }
+        when (result) {
+            is SpaceArchiveResult.Success -> setNote(
+                Tone.OK,
+                appContext.getString(R.string.space_imported, targetName)
+            )
+            is SpaceArchiveResult.Failed -> when (result.error) {
+                SpaceArchiveError.SPACE_NOT_FOUND ->
+                    setNote(Tone.WARN, appContext.getString(R.string.spaces_gone))
+                SpaceArchiveError.INVALID_ARCHIVE ->
+                    setNote(Tone.ERR, appContext.getString(R.string.space_import_invalid))
+                SpaceArchiveError.IO_ERROR ->
+                    setNote(Tone.ERR, appContext.getString(R.string.space_import_failed, targetName))
             }
         }
         publish()
@@ -828,6 +917,10 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             activeComponents = withContext(Dispatchers.IO) {
                 componentStore.readAll(componentIndex.keys)
             }
+            val installedActive = activeComponents[componentId]
+            if (installedActive != null && isComponentEnabled(componentId)) {
+                installComponentEverywhere(installedActive)
+            }
             setNote(
                 Tone.OK,
                 appContext.getString(R.string.component_installed_note, entry.name)
@@ -845,26 +938,71 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         publish()
     }
 
-    override fun installComponent(id: String, spaceId: Int) = runBusy {
-        val active = activeComponents[id] ?: withContext(Dispatchers.IO) {
-            componentStore.activeComponent(id)
-        }?.also { activeComponents = activeComponents + (id to it) }
+    override fun setComponentEnabled(id: String, enabled: Boolean) = runBusy {
+        val active = activeComponentFor(id)
         if (active == null) {
             setNote(Tone.WARN, appContext.getString(R.string.component_download_first_note))
             publish()
             return@runBusy
         }
-        if (!engine.spaceExists(spaceId)) {
-            setNote(Tone.ERR, appContext.getString(R.string.spaces_gone))
-            publish()
-            return@runBusy
+        val name = active.manifest.name
+        if (enabled) {
+            prefs.edit().putBoolean(componentEnabledKey(id), true).apply()
+            val installed = installComponentEverywhere(active)
+            if (installed) {
+                setNote(Tone.OK, appContext.getString(R.string.component_enabled_note, name))
+            } else {
+                setNote(Tone.ERR, appContext.getString(R.string.component_enable_failed, name))
+            }
+        } else {
+            var removed = true
+            val spaceIds = engine.listSpaces()?.map { it.id } ?: listOf(DEFAULT_SPACE_ID)
+            for (spaceId in spaceIds) {
+                for (apk in active.manifest.apks) {
+                    val ok = try {
+                        engine.uninstallComponent(apk.packageName, spaceId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        false
+                    }
+                    if (!ok) {
+                        removed = false
+                    }
+                }
+            }
+            if (removed) {
+                // Keep the enabled flag until every space is clean, so a
+                // failed uninstall is retried instead of staying half-installed.
+                prefs.edit().putBoolean(componentEnabledKey(id), false).apply()
+                setNote(Tone.OK, appContext.getString(R.string.component_disabled_note, name))
+            } else {
+                setNote(Tone.ERR, appContext.getString(R.string.component_disable_failed, name))
+            }
         }
+        publish()
+    }
+
+    private suspend fun activeComponentFor(id: String): ComponentStore.ActiveComponent? =
+        activeComponents[id] ?: withContext(Dispatchers.IO) {
+            componentStore.activeComponent(id)
+        }?.also { activeComponents = activeComponents + (id to it) }
+
+    private suspend fun installComponentIntoSpace(
+        active: ComponentStore.ActiveComponent,
+        spaceId: Int,
+    ): Boolean {
         var installed = true
         for (apk in active.manifest.apks) {
+            if (engine.componentVersionName(apk.packageName, spaceId) ==
+                active.manifest.versionName
+            ) {
+                continue
+            }
             val file = File(active.directory, apk.file)
             if (!file.isFile) {
                 installed = false
-                break
+                continue
             }
             val ok = try {
                 engine.installComponentApk(file, apk.packageName, spaceId)
@@ -875,73 +1013,55 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             }
             if (!ok) {
                 installed = false
-                break
             }
         }
-        if (installed) {
-            prefs.edit().putBoolean(componentMarkerKey(id, spaceId), true).apply()
-            setNote(
-                Tone.OK,
-                appContext.getString(
-                    R.string.component_space_installed_note,
-                    active.manifest.name,
-                    spaceName(spaceId),
-                ),
-            )
-        } else {
-            setNote(
-                Tone.ERR,
-                appContext.getString(
-                    R.string.component_space_install_failed,
-                    spaceName(spaceId),
-                ),
-            )
-        }
-        publish()
+        return installed
     }
 
-    override fun uninstallComponent(id: String, spaceId: Int) = runBusy {
-        val active = activeComponents[id] ?: withContext(Dispatchers.IO) {
-            componentStore.activeComponent(id)
-        }
-        if (active == null) {
-            setNote(Tone.WARN, appContext.getString(R.string.component_download_first_note))
-            publish()
-            return@runBusy
-        }
-        var removed = true
-        for (apk in active.manifest.apks) {
-            val ok = try {
-                engine.uninstallComponent(apk.packageName, spaceId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                false
-            }
-            if (!ok) {
-                removed = false
+    /** Installs [active] into every existing space; returns true if all succeeded. */
+    private suspend fun installComponentEverywhere(
+        active: ComponentStore.ActiveComponent,
+    ): Boolean {
+        val spaces = engine.listSpaces() ?: return false
+        var allOk = true
+        for (space in spaces) {
+            if (!installComponentIntoSpace(active, space.id)) {
+                Log.w(TAG, "Failed to install component ${active.manifest.id} in space ${space.id}")
+                allOk = false
             }
         }
-        if (removed) {
-            prefs.edit().putBoolean(componentMarkerKey(id, spaceId), false).apply()
-            setNote(
-                Tone.OK,
-                appContext.getString(
-                    R.string.component_space_uninstalled_note,
-                    active.manifest.name,
-                    spaceName(spaceId),
-                ),
-            )
-        } else {
-            setNote(
-                Tone.ERR,
-                appContext.getString(
-                    R.string.component_space_uninstall_failed,
-                    spaceName(spaceId),
-                ),
-            )
+        return allOk
+    }
+
+    private suspend fun ensureEnabledComponentsForSpace(spaceId: Int): Boolean {
+        if (activeComponents.isEmpty()) {
+            activeComponents = withContext(Dispatchers.IO) {
+                componentStore.readAll(componentIndex.keys)
+            }
         }
-        publish()
+        var allOk = true
+        for ((id, active) in activeComponents) {
+            if (!isComponentEnabled(id)) {
+                continue
+            }
+            if (!installComponentIntoSpace(active, spaceId)) {
+                Log.w(TAG, "Failed to ensure component $id in space $spaceId")
+                allOk = false
+            }
+        }
+        return allOk
+    }
+
+    private suspend fun reconcileEnabledComponents() {
+        if (activeComponents.isEmpty()) {
+            return
+        }
+        for ((id, active) in activeComponents) {
+            if (!isComponentEnabled(id)) {
+                continue
+            }
+            installComponentEverywhere(active)
+        }
     }
 
     override fun loginComponent(id: String, spaceId: Int) =
@@ -964,6 +1084,11 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             setNote(Tone.ERR, appContext.getString(R.string.spaces_gone))
             publish()
             return@runBusy
+        }
+        if (engine.componentVersionName(packageName, spaceId) == null &&
+            isComponentEnabled(id)
+        ) {
+            installComponentIntoSpace(active, spaceId)
         }
         if (engine.componentVersionName(packageName, spaceId) == null) {
             setNote(
@@ -1105,64 +1230,6 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         null
     }
 
-    /**
-     * Reinstalls or updates a downloaded component in [spaceId] before a game
-     * launches, but only where it is active: installed already or marked by a
-     * previous install. Failures never block the game launch.
-     */
-    private suspend fun ensureComponentsForPlay(spaceId: Int) {
-        if (activeComponents.isEmpty()) {
-            activeComponents = withContext(Dispatchers.IO) {
-                componentStore.readAll(componentIndex.keys)
-            }
-        }
-        if (activeComponents.isEmpty()) {
-            return
-        }
-        val editor = prefs.edit()
-        var changed = false
-        for ((id, active) in activeComponents) {
-            val manifest = active.manifest
-            val markerKey = componentMarkerKey(id, spaceId)
-            val wanted = prefs.getBoolean(markerKey, false)
-            for (apk in manifest.apks) {
-                val current = engine.componentVersionName(apk.packageName, spaceId)
-                if (current == null && !wanted) {
-                    continue
-                }
-                if (current == manifest.versionName) {
-                    if (!wanted) {
-                        editor.putBoolean(markerKey, true)
-                        changed = true
-                    }
-                    continue
-                }
-                val file = File(active.directory, apk.file)
-                if (!file.isFile) {
-                    continue
-                }
-                val installed = try {
-                    engine.installComponentApk(file, apk.packageName, spaceId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (t: Throwable) {
-                    false
-                }
-                if (installed) {
-                    if (!wanted) {
-                        editor.putBoolean(markerKey, true)
-                        changed = true
-                    }
-                } else {
-                    Log.w(TAG, "Failed to ensure component $id in space $spaceId")
-                }
-            }
-        }
-        if (changed) {
-            editor.apply()
-        }
-    }
-
     private fun readInstalledMods(): Map<String, ModManifest> {
         val result = LinkedHashMap<String, ModManifest>()
         for (info in GameCatalog.games) {
@@ -1250,8 +1317,21 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 appContext.getString(R.string.space_numbered, spaceId)
             }
 
-    private fun componentMarkerKey(componentId: String, spaceId: Int): String =
-        "$PREF_COMPONENT_PREFIX${componentId}_space_$spaceId"
+    private fun componentEnabledKey(componentId: String): String =
+        "$PREF_COMPONENT_PREFIX${componentId}_enabled"
+
+    private fun isComponentEnabled(componentId: String): Boolean {
+        val key = componentEnabledKey(componentId)
+        if (prefs.contains(key)) {
+            return prefs.getBoolean(key, false)
+        }
+        val legacyPrefix = "$PREF_COMPONENT_PREFIX${componentId}_space_"
+        val enabledInAnySpace = prefs.all.any { (name, value) ->
+            name.startsWith(legacyPrefix) && value == true
+        }
+        prefs.edit().putBoolean(key, enabledInAnySpace).apply()
+        return enabledInAnySpace
+    }
 
     private fun loadSelectedSpaces(): MutableMap<String, Int> {
         val map = HashMap<String, Int>()
@@ -1277,6 +1357,6 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         const val INDEX_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
         const val INSTALL_ATTEMPTS = 6
         const val RETRY_DELAY_MS = 1000L
-        const val MIRROR_PACKAGES_DIR = "/storage/emulated/0/Kibox/packages"
+        const val LEGACY_MIRROR_PACKAGES_DIR = "/storage/emulated/0/Kibox/packages"
     }
 }

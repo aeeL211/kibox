@@ -1,8 +1,10 @@
 /* The host loads the library with System.load and reads the settings path in
- * JNI_OnLoad. Everything else, including ShadowHook internals, stays local. */
+ * JNI_OnLoad. kihook is imported from the host libkibox.so; everything else
+ * defined here stays local. */
 {
   global:
     JNI_OnLoad;
+    kihook_*;
   local:
     *;
 };

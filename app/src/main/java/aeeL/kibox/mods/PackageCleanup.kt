@@ -5,6 +5,27 @@ import java.io.File
 internal const val OLD_PACKAGE_RETENTION_MS = 2L * 24 * 60 * 60 * 1000
 
 /**
+ * Removes the duplicate package cache older versions mirrored on the root
+ * sdcard. Only Kibox package archives are touched, and the directory is
+ * removed when it becomes empty; failures are ignored because the internal
+ * cache is authoritative.
+ */
+internal fun cleanupLegacyMirror(dir: File) {
+    if (!dir.isDirectory) {
+        return
+    }
+    dir.listFiles()?.forEach { file ->
+        if (file.isFile && (file.name.endsWith(".kmod") || file.name.endsWith(".kzip"))) {
+            file.delete()
+        }
+    }
+    val remaining = dir.listFiles()
+    if (remaining != null && remaining.isEmpty()) {
+        dir.delete()
+    }
+}
+
+/**
  * Deletes cached `<id>-<versionCode>.<extension>` archives older than
  * [activeVersion] from [dirs] once the active package has been installed for
  * more than two days. The active version's archive and any newer archive stay.

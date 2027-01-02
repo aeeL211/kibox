@@ -11,12 +11,36 @@ import kotlinx.coroutines.ensureActive
 import top.niunaijun.blackbox.core.env.BEnvironment
 import top.niunaijun.blackbox.utils.FileUtils as BoxFileUtils
 
+/** Launcher-owned trees under the default space root that copy must never touch. */
+internal val DEFAULT_SPACE_HOST_PATHS = setOf(
+    "files/logs",
+    "files/spaces",
+    "files/packages",
+    "files/components",
+    "kibox",
+)
+
+/**
+ * Returns the paths excluded from the source tree and protected in the
+ * target tree for the external space copy. Only space 0 owns host files, so
+ * extra spaces copy their external tree wholesale.
+ */
+internal fun externalSpaceTreePaths(
+    sourceId: Int,
+    targetId: Int,
+): Pair<Set<String>, Set<String>> {
+    val excluded = if (sourceId == DEFAULT_SPACE_ID) DEFAULT_SPACE_HOST_PATHS else emptySet()
+    val protectedPaths = if (targetId == DEFAULT_SPACE_ID) DEFAULT_SPACE_HOST_PATHS else emptySet()
+    return excluded to protectedPaths
+}
+
 /**
  * Copies the game data of one space over another. Every target tree is moved
  * into a temporary backup before the copy starts and restored if any phase
  * fails, so a failed copy does not leave a half-replaced target behind.
- * Launcher-owned paths in space 0 (files/logs and files/spaces) are neither
- * copied over nor deleted. OBB data is not part of a space data copy.
+ * Launcher-owned paths in space 0 (logs, spaces, package cache, components,
+ * and external VM app data) are neither copied over nor deleted. OBB data is
+ * not part of a space data copy.
  */
 internal class SpaceCopier(private val packageName: String) {
 
@@ -103,12 +127,8 @@ internal class SpaceCopier(private val packageName: String) {
     }
 
     private fun plan(sourceId: Int, targetId: Int): List<TreeSpec> {
-        val isSourceDefault = sourceId == DEFAULT_SPACE_ID
-        val isTargetDefault = targetId == DEFAULT_SPACE_ID
-        val externalExcluded =
-            if (isSourceDefault) setOf("files/logs", "files/spaces") else emptySet()
-        val externalProtected =
-            if (isTargetDefault) setOf("files/logs", "files/spaces") else emptySet()
+        val (externalExcluded, externalProtected) =
+            externalSpaceTreePaths(sourceId, targetId)
         return listOf(
             TreeSpec(
                 CopyPhase.INTERNAL,

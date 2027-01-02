@@ -21,6 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -71,6 +72,28 @@ class LauncherActivity : ComponentActivity() {
 
     private var wasBusy = false
     private var loaderPending = false
+    private var pendingExport: Pair<String, Int>? = null
+    private var pendingImport: Pair<String, Int>? = null
+
+    private val exportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val request = pendingExport
+        pendingExport = null
+        if (uri != null && request != null) {
+            model.actions.exportSpaceData(request.first, request.second, uri)
+        }
+    }
+
+    private val importLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val request = pendingImport
+        pendingImport = null
+        if (uri != null && request != null) {
+            model.actions.importSpaceData(request.first, request.second, uri)
+        }
+    }
 
     // Delayed, so that quick actions such as a mod toggle never flash the loader.
     private val showLoader = Runnable {
@@ -83,7 +106,10 @@ class LauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         model = ViewModelProvider(this)[KiboxViewModel::class.java]
         dialogs = Dialogs(this)
-        host = ScreenHost(this, dialogs, model.actions, { model.state.value }, ::openStore)
+        host = ScreenHost(
+            this, dialogs, model.actions, { model.state.value }, ::openStore,
+            ::pickExportZip, ::pickImportZip
+        )
         // Overrides a portrait lock in the manifest; still follows the user's rotate setting.
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         enterFullscreen()
@@ -363,6 +389,18 @@ class LauncherActivity : ComponentActivity() {
     private fun stopAnimations() {
         stopStatusAnimations()
         hideLoader()
+    }
+
+    private fun pickExportZip(gameId: String, spaceId: Int) {
+        if (model.state.value.busy) return
+        pendingExport = gameId to spaceId
+        exportLauncher.launch("kibox-$gameId-space-$spaceId.zip")
+    }
+
+    private fun pickImportZip(gameId: String, spaceId: Int) {
+        if (model.state.value.busy) return
+        pendingImport = gameId to spaceId
+        importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed"))
     }
 
     private fun openStore(packageName: String) {

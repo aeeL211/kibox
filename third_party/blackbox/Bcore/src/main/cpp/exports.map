@@ -1,8 +1,64 @@
-/* The runtime resolves JNI_OnLoad by name when NativeCore loads libkibox.so.
- * Everything else, including the whole container engine and xdl, stays local. */
+/* JNI_OnLoad is found by name when NativeCore loads libkibox.so. The kihook
+ * and xdl APIs are exported for downloadable mod libraries that link against
+ * the host library; everything else stays local. */
 {
   global:
     JNI_OnLoad;
+
+    kihook_get_version;
+    kihook_init;
+    kihook_get_init_errno;
+    kihook_get_mode;
+    kihook_get_debuggable;
+    kihook_set_debuggable;
+    kihook_get_recordable;
+    kihook_set_recordable;
+    kihook_get_disable;
+    kihook_set_disable;
+    kihook_get_errno;
+    kihook_to_errmsg;
+    kihook_hook_func_addr;
+    kihook_hook_func_addr_2;
+    kihook_hook_sym_addr;
+    kihook_hook_sym_addr_2;
+    kihook_hook_sym_name;
+    kihook_hook_sym_name_2;
+    kihook_hook_sym_name_callback;
+    kihook_hook_sym_name_callback_2;
+    kihook_unhook;
+    kihook_intercept_instr_addr;
+    kihook_intercept_func_addr;
+    kihook_intercept_sym_addr;
+    kihook_intercept_sym_name;
+    kihook_intercept_sym_name_callback;
+    kihook_unintercept;
+    kihook_get_records;
+    kihook_dump_records;
+    kihook_dlopen;
+    kihook_dlclose;
+    kihook_dlsym;
+    kihook_dlsym_dynsym;
+    kihook_dlsym_symtab;
+    kihook_register_dl_init_callback;
+    kihook_unregister_dl_init_callback;
+    kihook_register_dl_fini_callback;
+    kihook_unregister_dl_fini_callback;
+    kihook_get_prev_func;
+    kihook_pop_stack;
+    kihook_allow_reentrant;
+    kihook_disallow_reentrant;
+    kihook_get_return_address;
+
+    xdl_open;
+    xdl_open2;
+    xdl_close;
+    xdl_sym;
+    xdl_dsym;
+    xdl_addr;
+    xdl_addr4;
+    xdl_addr_clean;
+    xdl_iterate_phdr;
+    xdl_info;
   local:
     *;
 };

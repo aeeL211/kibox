@@ -29,7 +29,9 @@ class ScreenHost(
     val dialogs: Dialogs,
     val actions: KiboxActions,
     val state: () -> KiboxUiState,
-    val openStore: (String) -> Unit
+    val openStore: (String) -> Unit,
+    val pickExportZip: (String, Int) -> Unit,
+    val pickImportZip: (String, Int) -> Unit,
 ) {
     var landscape = false
     var insetTop = 0

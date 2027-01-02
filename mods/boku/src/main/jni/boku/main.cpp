@@ -38,8 +38,8 @@ void* worker(void*) {
     LOGE("IL2CPP API not found");
     return nullptr;
   }
-  // ShadowHook installs its own SIGSEGV/SIGBUS handler for write protection.
-  // The mod crash handler is installed first. ShadowHook is then initialized
+  // kihook installs its own SIGSEGV/SIGBUS handler for write protection.
+  // The mod crash handler is installed first. kihook is then initialized
   // after Unity has installed its handler, so the chain is
   // bytesig -> mod log -> Unity handler. The probes are installed after the
   // module table used to resolve them is captured.

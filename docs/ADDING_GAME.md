@@ -75,6 +75,6 @@ compilers locally.
 
 If the game needs Google Play Games sign-in, do not bundle Play Games or GMS
 code in the mod. Use the host microG component (`id: gms`, see
-`docs/COMPONENTS.md`): the user downloads the `gms` component, it is verified
-and installed into the chosen space by the host, and Play Games calls from the
-game reach microG. The game itself still runs vanilla without the component.
+`docs/COMPONENTS.md`): the user downloads the `gms` component and enables it
+once, the host installs it into every space, and Play Games calls from the game
+reach microG. The game itself still runs vanilla without the component.

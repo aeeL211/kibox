@@ -1,6 +1,8 @@
 package aeeL.kibox.container
 
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * The container operations the host performs. Kept as an interface so the
@@ -69,6 +71,27 @@ interface BoxEngine {
         targetId: Int,
         onProgress: (CopyProgress) -> Unit
     ): CopyResult
+
+    /**
+     * Writes [packageName]'s data in [spaceId] to a ZIP archive on [output].
+     * Host-owned trees are excluded.
+     */
+    suspend fun exportSpaceData(
+        packageName: String,
+        spaceId: Int,
+        output: OutputStream
+    ): SpaceArchiveResult
+
+    /**
+     * Replaces [packageName]'s data in [spaceId] from a ZIP written by
+     * [exportSpaceData]. The target process is stopped first; failures restore
+     * the previous data.
+     */
+    suspend fun importSpaceData(
+        packageName: String,
+        spaceId: Int,
+        input: InputStream
+    ): SpaceArchiveResult
 
     /** Installs a component APK from [apk] into [spaceId] for [packageName]. */
     suspend fun installComponentApk(apk: File, packageName: String, spaceId: Int): Boolean

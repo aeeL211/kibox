@@ -236,6 +236,10 @@ class GameScreen(private val host: ScreenHost, private val gameId: String) : Scr
                     if (canCopy) null else context.getString(R.string.copy_needs_two),
                     enabled = canCopy
                 ) { pickCopySource() },
+                Choice(context.getString(R.string.space_export)) {
+                    host.pickExportZip(gameId, space.id)
+                },
+                Choice(context.getString(R.string.space_import)) { confirmImport(space) },
                 Choice(
                     context.getString(R.string.space_delete),
                     if (space.isDefault) context.getString(R.string.delete_default) else null,
@@ -258,6 +262,15 @@ class GameScreen(private val host: ScreenHost, private val gameId: String) : Scr
                 host.ifIdle(context.getString(R.string.loader_delete)) { deleteSpace(space.id) }
             }
         }
+    }
+
+    private fun confirmImport(space: SpaceCard) {
+        host.dialogs.confirm(
+            context.getString(R.string.import_title, space.name),
+            context.getString(R.string.import_message, space.name),
+            context.getString(R.string.import_confirm),
+            danger = true
+        ) { host.pickImportZip(gameId, space.id) }
     }
 
     private fun pickCopySource() {

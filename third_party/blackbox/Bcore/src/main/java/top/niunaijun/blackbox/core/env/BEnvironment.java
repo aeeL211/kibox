@@ -17,6 +17,16 @@ public class BEnvironment {
     private static final File sVirtualRoot =
             new File(BlackBoxCore.getContext().getCacheDir().getParent(), "kibox");
     private static final File sExternalVirtualRoot = externalRoot();
+    // Guest app data lives in the app's external Android/data tree so internal
+    // app storage only keeps the executable code (base APKs, native libs) and
+    // the small engine configuration. External storage is mounted noexec, so
+    // code cannot be relocated here.
+    private static final File sExternalDataRoot = externalDataRoot();
+
+    private static File externalDataRoot() {
+        File parent = sExternalVirtualRoot.getParentFile();
+        return new File(parent != null ? parent : sExternalVirtualRoot, "kibox");
+    }
 
     private static File externalRoot() {
         File external = BlackBoxCore.getContext().getExternalFilesDir(null);
@@ -33,9 +43,106 @@ public class BEnvironment {
     public static void load() {
         FileUtils.mkdirs(sVirtualRoot);
         FileUtils.mkdirs(sExternalVirtualRoot);
+        FileUtils.mkdirs(sExternalDataRoot);
         FileUtils.mkdirs(getSystemDir());
         FileUtils.mkdirs(getCacheDir());
         FileUtils.mkdirs(getProcDir());
+        migrateLegacyUserData("data/user");
+        migrateLegacyUserData("data/user_de");
+    }
+
+    /**
+     * Moves guest data written by older versions from internal to external
+     * storage. Missing files are copied first and the internal tree is deleted
+     * only after every entry succeeded, so a migration failure never loses
+     * data; existing external files are kept as the newer copy.
+     */
+    private static void migrateLegacyUserData(String relativePath) {
+        File legacy = new File(sVirtualRoot, relativePath);
+        if (!legacy.isDirectory()) {
+            return;
+        }
+        File target = new File(sExternalDataRoot, relativePath);
+        if (copyMissing(legacy, target) && deleteTree(legacy)) {
+            return;
+        }
+        // Keep whatever could not be moved; the next boot retries.
+    }
+
+    private static boolean copyMissing(File source, File target) {
+        if (source.isDirectory()) {
+            if (!target.isDirectory() && !target.mkdirs()) {
+                return false;
+            }
+            File[] children = source.listFiles();
+            if (children == null) {
+                return false;
+            }
+            for (File child : children) {
+                if (!copyMissing(child, new File(target, child.getName()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (!source.isFile()) {
+            return true;
+        }
+        if (target.exists()) {
+            // Existing external files win; a retry must never overwrite data
+            // that a newer run already wrote there.
+            return target.isFile();
+        }
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return false;
+        }
+        // Copy next to the destination first so an interrupted migration
+        // never leaves a partial target that looks complete.
+        File temp = new File(parent, "." + target.getName() + ".kibox_migrate");
+        //noinspection ResultOfMethodCallIgnored
+        temp.delete();
+        try {
+            FileUtils.copyFile(source, temp);
+            if (temp.length() != source.length()) {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+                return false;
+            }
+            if (target.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+                return target.isFile();
+            }
+            if (!temp.renameTo(target)) {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+                return false;
+            }
+            return true;
+        } catch (java.io.IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            temp.delete();
+            return false;
+        }
+    }
+
+    private static boolean deleteTree(File file) {
+        if (!file.exists()) {
+            return true;
+        }
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children == null) {
+                return false;
+            }
+            for (File child : children) {
+                if (!deleteTree(child)) {
+                    return false;
+                }
+            }
+        }
+        return file.delete();
     }
 
     public static File getVirtualRoot() {
@@ -117,8 +224,12 @@ public class BEnvironment {
         return new File(getExternalSpaceDir(userId), "files");
     }
 
+    public static File getExternalDataRoot() {
+        return sExternalDataRoot;
+    }
+
     public static File getUserDir(int userId) {
-        return new File(sVirtualRoot, String.format(Locale.CHINA, "data/user/%d", userId));
+        return new File(sExternalDataRoot, String.format(Locale.CHINA, "data/user/%d", userId));
     }
 
     public static File getExternalObbDir(String packageName, int userId) {
@@ -140,7 +251,7 @@ public class BEnvironment {
 
 
     public static File getDeDataDir(String packageName, int userId) {
-        return new File(sVirtualRoot, String.format(Locale.CHINA, "data/user_de/%d/%s", userId, packageName));
+        return new File(sExternalDataRoot, String.format(Locale.CHINA, "data/user_de/%d/%s", userId, packageName));
     }
 
     public static File getExternalDataDir(String packageName, int userId) {
@@ -149,7 +260,7 @@ public class BEnvironment {
 
 
     public static File getDataDir(String packageName, int userId) {
-        return new File(sVirtualRoot, String.format(Locale.CHINA, "data/user/%d/%s", userId, packageName));
+        return new File(sExternalDataRoot, String.format(Locale.CHINA, "data/user/%d/%s", userId, packageName));
     }
 
     public static File getProcDir(int pid) {
@@ -212,8 +323,12 @@ public class BEnvironment {
      */
     public static void deleteExternalUserData(String packageName, int userId) {
         if (userId == 0) {
-            deleteChildrenExcept(getExternalUserDir(0), "logs", "spaces");
-            deleteChildrenExcept(getExternalSpaceDir(0), "files", "cache");
+            // Keep launcher-owned files that live under the shared root.
+            deleteChildrenExcept(
+                    getExternalUserDir(0), "logs", "spaces", "packages", "components");
+            // Keep "kibox", the external VM app data root; only the package's
+            // own data dirs were removed before this call.
+            deleteChildrenExcept(getExternalSpaceDir(0), "files", "cache", "kibox");
             deleteChildren(getExternalDataCacheDir(packageName, 0));
             return;
         }
@@ -230,7 +345,7 @@ public class BEnvironment {
             return;
         }
         FileUtils.deleteDir(getUserDir(userId));
-        FileUtils.deleteDir(new File(sVirtualRoot, String.format(Locale.CHINA, "data/user_de/%d", userId)));
+        FileUtils.deleteDir(new File(sExternalDataRoot, String.format(Locale.CHINA, "data/user_de/%d", userId)));
         FileUtils.deleteDir(getExternalSpaceDir(userId));
         FileUtils.deleteDir(getExternalObbSpaceDir(userId));
     }

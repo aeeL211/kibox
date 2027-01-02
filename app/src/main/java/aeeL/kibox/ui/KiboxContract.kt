@@ -1,5 +1,7 @@
 package aeeL.kibox.ui
 
+import android.net.Uri
+
 // Verbatim copy of contract/data-model.md. Delete this file if the backend already declares these types.
 
 data class KiboxUiState(
@@ -98,7 +100,8 @@ data class ComponentCard(
     val updateAvailable: Boolean = false,
     val spaces: List<ComponentSpace>,
     val notes: List<String> = emptyList(), // caveats/warnings shown to user
-    val authSupported: Boolean = false   // offers Google login and account screens per space
+    val authSupported: Boolean = false,  // offers Google login and account screens per space
+    val enabled: Boolean = false         // active in every space
 )
 
 data class ComponentSpace(
@@ -121,6 +124,8 @@ interface KiboxActions {
     fun createSpace()
     fun deleteSpace(spaceId: Int)
     fun copySpaceData(sourceId: Int, targetId: Int)
+    fun exportSpaceData(gameId: String, spaceId: Int, uri: Uri)
+    fun importSpaceData(gameId: String, spaceId: Int, uri: Uri)
 
     // Mod of the currently open game (applies to the selected space where relevant)
     fun downloadMod()
@@ -132,8 +137,7 @@ interface KiboxActions {
     // Components page
     fun downloadComponent(id: String)
     fun updateComponent(id: String)
-    fun installComponent(id: String, spaceId: Int)
-    fun uninstallComponent(id: String, spaceId: Int)
+    fun setComponentEnabled(id: String, enabled: Boolean)
     fun loginComponent(id: String, spaceId: Int)
     fun openComponentAccounts(id: String, spaceId: Int)
 }

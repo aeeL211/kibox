@@ -12,7 +12,7 @@ struct Target {
   void* addr;
   void* method;
   void* orig;
-  // ShadowHook's stub for unhooking. The mod never releases it while the mod
+  // kihook's stub for unhooking. The mod never releases it while the mod
   // runs. It stays so the installation can be traced and unhooked correctly if
   // that is ever needed.
   void* stub;

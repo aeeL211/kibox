@@ -2,8 +2,10 @@
 
 Components are optional downloads that are not bundled in the Kibox APK. The
 first component is microG (`id: gms`), used for Google account login and Play
-Games inside a space. The host downloads, verifies, caches and extracts the
-`.kzip`, then installs its APK into a chosen space through the container.
+Games. One downloaded microG is shared by every space: enabling it installs its
+APK into all existing and future spaces, while each space keeps its own
+isolated account data. The host downloads, verifies, caches and extracts the
+`.kzip`, then installs its APK through the container.
 
 ## Pinned upstream
 
@@ -124,8 +126,9 @@ existing component entries untouched.
 
 - `ComponentIndex` parses the `components` array; `ComponentPackageManager`
   downloads `.kzip` archives to a temporary file, checks size and sha256, then
-  moves them atomically into `Android/data/aeeL.kibox/files/packages/` and
-  optionally mirrors them to `/storage/emulated/0/Kibox/packages/`.
+  moves them atomically into `Android/data/aeeL.kibox/files/packages/`. The old
+  root-sdcard mirror is no longer used; leftover Kibox archives there are
+  removed at startup.
 - `ComponentStore` reads the extracted `filesDir/components/<id>/<versionCode>/`
   directory. Extraction rejects unsafe paths, files not listed in
   `component.json`, checksum mismatches and APK hash mismatches, and removes
@@ -134,11 +137,16 @@ existing component entries untouched.
   after host updates, so reinstall/update reuses the verified cache. Cached
   archives for older versions are pruned once the active version has been
   installed for more than two days; the active archive stays cached.
-- The Components screen lists each component, its per-space state, and the
-  caveat notes from the index. Installing into a space calls
-  `BlackBoxCore.installPackageAsUser(File, spaceId)`; uninstalling calls
-  `uninstallPackageAsUser(packageName, spaceId)` so other spaces keep their
-  copy.
+- The Components screen lists each component, its global status and per-space
+  login state, and the caveat notes from the index. A single enable/disable
+  button controls `component_<id>_enabled` in host preferences. Enabling
+  installs the APK into every space via
+  `BlackBoxCore.installPackageAsUser(File, spaceId)`, creates future spaces
+  with it, and reconciles missing or outdated installs on startup and before
+  game launch. Disabling uninstalls it from every space via
+  `uninstallPackageAsUser(packageName, spaceId)` and removes that package's
+  login data in each space; the enabled flag is cleared only after every space
+  succeeds. Legacy per-space flags are migrated (enabled if any space was).
 - When microG is installed in a space, that space's row shows `Login Google`
   and `Akun`. `ComponentAccounts` maps component `gms` to the
   `com.google.android.gms` APK and the host starts
@@ -147,13 +155,8 @@ existing component entries untouched.
   through `BoxEngine.startComponentActivity` (`BlackBoxCore.startActivity` in
   the space). The container has one guest process slot, so other guests are
   stopped first, like when launching a game.
-- Installing a component records a per-space, per-component flag in host
-  preferences. Before launching a game, the host checks each downloaded
-  component whose flag is set or that is already present in that space, and
-  reinstalls or updates it from the verified extracted APK if needed. Failures
-  are logged and never block a vanilla launch.
-- A space that has never had microG installed (and has no flag) is left alone;
-  no component is installed silently.
+- Component install failures are logged and never block a vanilla launch;
+  disabled or absent microG leaves the game running vanilla.
 
 ## Engine notes (Bcore)
 
@@ -177,8 +180,8 @@ microG Play Games support is partial. Known upstream issues:
   #4065, #3898, #4008) plus small compile-safety adjustments; if upstream
   changes those files, rebase the patch on `upstreamTag` and bump `tag`.
 
-Manual checks still required on a device (Phase 3.5): install microG into a
-space, log in to a Google account inside the space, log in to Play Games in
-Boku Boku and Stick War: Legacy, and verify saves/achievements sync. The APK
-must stay small (microG is not bundled) and a reinstall must reuse the cached
-component without redownloading.
+Manual checks still required on a device (Phase 3.5): enable microG globally,
+verify it is installed in every space, log in to a Google account inside a
+space, log in to Play Games in Boku Boku and Stick War: Legacy, and verify
+saves/achievements sync. The APK must stay small (microG is not bundled) and a
+reinstall must reuse the cached component without redownloading.

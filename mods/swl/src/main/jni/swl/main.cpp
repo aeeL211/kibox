@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include <shadowhook.h>
+#include <kihook.h>
 #include <xdl.h>
 
 #if !defined(__aarch64__)
@@ -1514,29 +1514,29 @@ void resolveControlTarget() {
   resolveFieldOffset(gTeamAiClass, "_team", &gTeamAiTeamOffset, "control all");
 }
 
-bool initShadowhook() {
-  int error = shadowhook_init(SHADOWHOOK_MODE_UNIQUE, false);
+bool initKihook() {
+  int error = kihook_init(KIHOOK_MODE_UNIQUE, false);
   if (error) {
-    LOGE("shadowhook init failed: %d %s", error,
-         shadowhook_to_errmsg(error));
+    LOGE("kihook init failed: %d %s", error,
+         kihook_to_errmsg(error));
     return false;
   }
-  LOGI("shadowhook init ok");
+  LOGI("kihook init ok");
   return true;
 }
 
 void installHook(Hook& hook) {
-  void* stub = shadowhook_hook_func_addr(hook.addr, hook.fn, &hook.orig);
+  void* stub = kihook_hook_func_addr(hook.addr, hook.fn, &hook.orig);
   if (stub) {
     hook.installed = true;
     LOGI("%s.%s::%s(%d) hooked at %zx", hook.ns, hook.cls, hook.name,
          hook.argc, reinterpret_cast<uintptr_t>(hook.addr));
     return;
   }
-  int error = shadowhook_get_errno();
+  int error = kihook_get_errno();
   LOGE("%s.%s::%s(%d) hook failed at %zx: %d %s", hook.ns, hook.cls,
        hook.name, hook.argc, reinterpret_cast<uintptr_t>(hook.addr), error,
-       shadowhook_to_errmsg(error));
+       kihook_to_errmsg(error));
 }
 
 void installAll() {
@@ -1563,9 +1563,9 @@ bool waitForImage(const char* soname, int seconds) {
 
 void* worker(void*) {
   LOGI("worker start");
-  // ShadowHook is initialized here, not in a library constructor, because the
+  // kihook is initialized here, not in a library constructor, because the
   // constructor runs under the linker lock.
-  if (!initShadowhook()) return nullptr;
+  if (!initKihook()) return nullptr;
 
   if (!waitForImage("libil2cpp.so", 120)) {
     LOGE("libil2cpp.so not found");
