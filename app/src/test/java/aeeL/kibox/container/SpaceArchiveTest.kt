@@ -57,6 +57,7 @@ class SpaceArchiveTest {
         File(data, "files").apply { mkdirs() }
         File(data, "files/save.dat").writeText("save")
         assertTrue(File(data, "empty").mkdirs())
+        de.mkdirs()
         File(de, "device.xml").writeText("device")
         File(external, "files").mkdirs()
         File(external, "files/state.json").writeText("state")
