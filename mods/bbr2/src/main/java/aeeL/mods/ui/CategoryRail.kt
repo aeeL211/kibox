@@ -17,6 +17,7 @@ class CategoryRail(context: Context) : View(context) {
     companion object {
         const val WIDTH_DP = 36
         const val HEIGHT_DP = 52f
+        const val INSET_DP = 3f
         private const val TAB_DP = 64f
     }
 
