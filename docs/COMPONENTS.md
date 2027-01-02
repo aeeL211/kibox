@@ -15,17 +15,19 @@ for the build workflow and packaging script:
 - Upstream: `https://github.com/microg/GmsCore.git`
 - Upstream tag: `v0.3.19.252432`
 - Commit: `998388eba3cc2e09deae4a5387c962e3fc6770e4`
-- Build tag: `v0.3.21.252432`
-- Version: `0.3.21.252432` (`versionCode` `252432042`)
-- Package: `com.google.android.gms`
+- Build tag: `v0.3.22.252432`
+- Version: `0.3.22.252432` (`versionCode` `252432044`)
+- Packages: `com.google.android.gms` and `com.android.vending` (FakeStore from
+  upstream `vending-app`)
 - License: Apache-2.0, with `LICENSE` and `LICENSES/{Apache-2.0,CC-BY-4.0,CC0-1.0}.txt`
 
 microG computes its version from the nearest `v*` git tag
 (`ourVersionMinor` comes from the tag and a tagged HEAD gets no post-tag
 suffix). CI therefore clones `upstreamTag`, verifies `commit`, applies
-`components/gms/build.patch` and `components/gms/playgames.patch`, commits the
-result and creates the build tag `tag` on that commit. The build log must
-report the `versionName`/`versionCode` from `pin.json`.
+`components/gms/build.patch`, `components/gms/playgames.patch` and
+`components/gms/billing.patch`, commits the result and creates the build tag
+`tag` on that commit. The build log must report the `versionName`/`versionCode`
+from `pin.json`.
 
 `build.patch` keeps the build small enough for the component budget:
 
@@ -51,18 +53,24 @@ fixes, applied on top of the same commit:
   scores, and return score submission results (#4008), with a 10 s request
   timeout for Games API calls.
 
-The workflow builds `:play-services-core:assembleMapboxDefaultRelease` with
-JDK 17, Android SDK 35 and build-tools 35.0.0, strips non-arm64 native
-libraries and old signature files, runs `zipalign`, signs with the Kibox
-release key (`BOKU_*` secrets), verifies with `apksigner`, and fails if the
-resulting `.kzip` exceeds 30 MB. The APK inside the component is signed with
-the Kibox key, not the upstream microG key.
+`billing.patch` enables `vending_billing` by default in the microG settings
+provider so FakeStore (`com.android.vending`) reports real Play Store SKU
+prices in the account's region; the microG UI switch can still turn it off.
+
+The workflow builds `:play-services-core:assembleMapboxDefaultRelease` and
+`:vending-app:assembleDefaultRelease` with JDK 17, Android SDK 35 and
+build-tools 35.0.0, strips non-arm64 native libraries and old signature files
+from both APKs, runs `zipalign`, signs with the Kibox release key (`BOKU_*`
+secrets), verifies with `apksigner`, and fails if the resulting `.kzip`
+exceeds 30 MB. The APKs inside the component are signed with the Kibox key,
+not the upstream microG key.
 
 ## Archive layout
 
 ```
 component.json
 apks/gmscore.apk      # microG, arm64-v8a only, zipaligned and signed for Kibox
+apks/vending.apk      # microG FakeStore, arm64-v8a only, signed for Kibox
 LICENSE               # Apache-2.0
 LICENSES/*.txt        # third-party license texts from upstream
 NOTICE                # upstream source, pin and modification summary
@@ -75,18 +83,26 @@ NOTICE                # upstream source, pin and modification summary
   "schema": 1,
   "id": "gms",
   "name": "microG (Play Games)",
-  "versionCode": 252432042,
-  "versionName": "0.3.21.252432",
+  "versionCode": 252432044,
+  "versionName": "0.3.22.252432",
   "minKiboxVersion": 1000,
   "apks": [
     {
       "package": "com.google.android.gms",
       "file": "apks/gmscore.apk",
-      "sha256": "<apk sha256>"
+      "sha256": "<apk sha256>",
+      "versionName": "0.3.22.252432"
+    },
+    {
+      "package": "com.android.vending",
+      "file": "apks/vending.apk",
+      "sha256": "<apk sha256>",
+      "versionName": "0.3.22.52225"
     }
   ],
   "files": {
     "apks/gmscore.apk": "<apk sha256>",
+    "apks/vending.apk": "<apk sha256>",
     "LICENSE": "<sha256>",
     "LICENSES/Apache-2.0.txt": "<sha256>",
     "LICENSES/CC-BY-4.0.txt": "<sha256>",
@@ -103,15 +119,16 @@ The public index (`mods.json`) carries one entry per component:
   "id": "gms",
   "name": "microG (Play Games)",
   "description": "Layanan Google Play pengganti untuk login akun dan Play Games di dalam ruang.",
-  "versionCode": 252432042,
-  "versionName": "0.3.21.252432",
-  "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432042.kzip",
+  "versionCode": 252432044,
+  "versionName": "0.3.22.252432",
+  "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/gms-252432044.kzip",
   "size": 23456789,
   "sha256": "<kzip sha256>",
   "minKiboxVersion": 1000,
   "notes": [
     "Login Google lewat microG. Dukungan Play Games microG masih parsial.",
     "Build ini memuat patch Play Games Kibox: profil baru, cloud save (snapshot), leaderboard, dan pemulihan akun.",
+    "Harga item IAP mengikuti region akun Google lewat FakeStore microG; fallback $0.00 bila harga tidak tersedia.",
     "ID dukungan (Support ID) belum tersinkron (microg/GmsCore#3492)."
   ]
 }
@@ -124,6 +141,8 @@ existing component entries untouched.
 
 ## Host behavior
 
+- Each component APK carries its own optional `versionName`; the host skips
+  reinstalling an APK already present in a space with that version.
 - `ComponentIndex` parses the `components` array; `ComponentPackageManager`
   downloads `.kzip` archives to a temporary file, checks size and sha256, then
   moves them atomically into `Android/data/aeeL.kibox/files/packages/`. The old

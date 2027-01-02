@@ -366,30 +366,22 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     }
 
     public static Object BindServiceCommon(Object who, Method method, Object[] args,int callingPackageIndex) throws Throwable {
+        Intent intent = (Intent) args[2];
+        String resolvedType = (String) args[3];
+        IServiceConnection connection = (IServiceConnection) args[4];
+        boolean billing = FakeInAppBillingService.isBillingIntent(intent);
         try {
-            Intent intent = (Intent) args[2];
-            String resolvedType = (String) args[3];
-            IServiceConnection connection = (IServiceConnection) args[4];
-
-            
             if (intent == null) {
                 Slog.w(TAG, "BindServiceCommon: Intent is null, proceeding with original call");
                 return method.invoke(who, args);
             }
 
-            if (FakeInAppBillingService.isBillingIntent(intent)) {
-                boolean bound = FakeInAppBillingService.bind(intent, connection);
-                if (method.getReturnType() == int.class) {
-                    return bound ? 1 : 0;
-                }
-                return bound;
-            }
-
-            
-
             int userId = intent.getIntExtra("_B_|_UserId", -1);
             userId = userId == -1 ? BActivityThread.getUserId() : userId;
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, userId);
+            if (billing && !isGuestFakeStore(resolveInfo)) {
+                return bindLocalBilling(method, intent, connection);
+            }
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
                         connection == null ? null : connection.asBinder(),
@@ -425,11 +417,31 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     return method.invoke(who, args);
                 }
             }
+            if (billing) {
+                return bindLocalBilling(method, intent, connection);
+            }
             return method.invoke(who, args);
         } catch (Exception e) {
+            if (billing) {
+                Slog.w(TAG, "BindServiceCommon: billing bind failed, using local fake", e);
+                return bindLocalBilling(method, intent, connection);
+            }
             Slog.e(TAG, "BindServiceCommon: Unexpected error", e);
             return method.invoke(who, args);
         }
+    }
+
+    private static boolean isGuestFakeStore(ResolveInfo resolveInfo) {
+        return resolveInfo != null && resolveInfo.serviceInfo != null
+                && FakeInAppBillingService.VENDING_PACKAGE.equals(resolveInfo.serviceInfo.packageName);
+    }
+
+    private static Object bindLocalBilling(Method method, Intent intent, IServiceConnection connection) {
+        boolean bound = FakeInAppBillingService.bind(intent, connection);
+        if (method.getReturnType() == int.class) {
+            return bound ? 1 : 0;
+        }
+        return bound;
     }
 
     private static int getFlagsIndex(Object[] args) {

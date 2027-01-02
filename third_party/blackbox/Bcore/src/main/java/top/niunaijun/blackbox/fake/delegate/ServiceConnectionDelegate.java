@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import black.android.app.BRIServiceConnectionO;
+import top.niunaijun.blackbox.fake.service.FakeInAppBillingService;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
@@ -17,10 +18,13 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
     private static final Map<IBinder, ServiceConnectionDelegate> sServiceConnectDelegate = new HashMap<>();
     private final IServiceConnection mConn;
     private final ComponentName mComponentName;
+    private final boolean mBilling;
 
-    private ServiceConnectionDelegate(IServiceConnection mConn, ComponentName targetComponent) {
+    private ServiceConnectionDelegate(IServiceConnection mConn, ComponentName targetComponent,
+                                      boolean billing) {
         this.mConn = mConn;
         this.mComponentName = targetComponent;
+        this.mBilling = billing;
     }
 
     public static ServiceConnectionDelegate getDelegate(IBinder iBinder) {
@@ -42,7 +46,8 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
             } catch (RemoteException e) {
                 e.printStackTrace();
             }
-            delegate = new ServiceConnectionDelegate(base, intent.getComponent());
+            delegate = new ServiceConnectionDelegate(base, intent.getComponent(),
+                    FakeInAppBillingService.isBillingIntent(intent));
             sServiceConnectDelegate.put(iBinder, delegate);
         }
         return delegate;
@@ -54,10 +59,11 @@ public class ServiceConnectionDelegate extends IServiceConnection.Stub {
     }
 
     public void connected(ComponentName name, IBinder service, boolean dead) throws RemoteException {
+        IBinder target = mBilling ? FakeInAppBillingService.wrapRemote(service) : service;
         if (BuildCompat.isOreo()) {
-            BRIServiceConnectionO.get(mConn).connected(mComponentName, service, dead);
+            BRIServiceConnectionO.get(mConn).connected(mComponentName, target, dead);
         } else {
-            mConn.connected(name, service);
+            mConn.connected(name, target);
         }
     }
 }

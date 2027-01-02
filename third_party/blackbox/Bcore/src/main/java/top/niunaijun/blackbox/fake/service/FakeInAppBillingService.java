@@ -13,6 +13,7 @@ import android.os.RemoteException;
 import android.util.Log;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -48,13 +49,22 @@ public final class FakeInAppBillingService extends Binder {
     private static final Set<IBinder> FAKE_CONNECTIONS =
             Collections.newSetFromMap(new ConcurrentHashMap<IBinder, Boolean>());
 
-    // Every paid item in every game is shown as USD $1.00.
-    private static final long PRICE_MICROS = 1000000L;
+    // Fallback when no real product details are available: USD $0.00.
+    private static final long PRICE_MICROS = 0L;
 
     private final String mGuestPackage;
+    private final IBinder mRemote;
 
-    private FakeInAppBillingService(String guestPackage) {
+    private FakeInAppBillingService(String guestPackage, IBinder remote) {
         mGuestPackage = guestPackage;
+        mRemote = remote;
+    }
+
+    public static IBinder wrapRemote(IBinder remote) {
+        if (remote == null) {
+            return null;
+        }
+        return new FakeInAppBillingService(null, remote);
     }
 
     public static boolean isBillingIntent(Intent intent) {
@@ -81,7 +91,7 @@ public final class FakeInAppBillingService extends Binder {
                 ? intent.getComponent()
                 : new ComponentName(VENDING_PACKAGE, BILLING_SERVICE_CLASS);
         final IServiceConnection target = connection;
-        final FakeInAppBillingService service = new FakeInAppBillingService(guestPackage);
+        final FakeInAppBillingService service = new FakeInAppBillingService(guestPackage, null);
         final IBinder token = connection.asBinder();
         FAKE_CONNECTIONS.add(token);
         Log.i(TAG, "Billing bind intercepted for " + guestPackage + "; using local fake service");
@@ -132,9 +142,24 @@ public final class FakeInAppBillingService extends Binder {
 
     @Override
     protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+        boolean priceQuery = code == 2 || code == 901;
+        Parcel remoteRequest = null;
+        if (priceQuery && mRemote != null) {
+            try {
+                int position = data.dataPosition();
+                remoteRequest = Parcel.obtain();
+                remoteRequest.appendFrom(data, position, data.dataSize() - position);
+                remoteRequest.setDataPosition(0);
+            } catch (Throwable t) {
+                Log.w(TAG, "Billing remote copy failed for tx " + code, t);
+                recycleQuietly(remoteRequest);
+                remoteRequest = null;
+            }
+        }
         try {
             data.enforceInterface(DESCRIPTOR);
         } catch (Throwable t) {
+            recycleQuietly(remoteRequest);
             Log.e(TAG, "Billing tx " + code + " rejected: bad interface descriptor", t);
             if (reply != null) {
                 try {
@@ -146,6 +171,13 @@ public final class FakeInAppBillingService extends Binder {
         }
 
         try {
+            if (remoteRequest != null) {
+                Bundle remoteResponse = queryRemoteProducts(code, remoteRequest);
+                if (remoteResponse != null) {
+                    writeBundleReply(reply, remoteResponse);
+                    return true;
+                }
+            }
             switch (code) {
                 case 1:
                 case 10: {
@@ -274,6 +306,67 @@ public final class FakeInAppBillingService extends Binder {
                 }
             }
             return true;
+        } finally {
+            recycleQuietly(remoteRequest);
+        }
+    }
+
+    private Bundle queryRemoteProducts(int code, Parcel request) {
+        Parcel reply = Parcel.obtain();
+        try {
+            if (!mRemote.transact(code, request, reply, 0)) {
+                Log.w(TAG, "Billing remote tx " + code + " returned false; using local fallback");
+                return null;
+            }
+            reply.setDataPosition(0);
+            reply.readException();
+            Bundle response = readOptionalBundle(reply);
+            if (!isUsableProductsResponse(response)) {
+                Log.w(TAG, "Billing remote tx " + code + " unusable response; using local fallback");
+                return null;
+            }
+            ArrayList<String> details = response.getStringArrayList(DETAILS_LIST);
+            Log.i(TAG, "Billing remote tx " + code + " -> "
+                    + (details == null ? 0 : details.size()) + " details");
+            return response;
+        } catch (Throwable t) {
+            Log.w(TAG, "Billing remote tx " + code + " failed; using local fallback", t);
+            return null;
+        } finally {
+            recycleQuietly(reply);
+        }
+    }
+
+    private static boolean isUsableProductsResponse(Bundle response) {
+        if (response == null || response.getInt(RESPONSE_CODE, -1) != 0) {
+            return false;
+        }
+        ArrayList<String> details = response.getStringArrayList(DETAILS_LIST);
+        if (details == null || details.isEmpty()) {
+            return false;
+        }
+        for (String detail : details) {
+            if (detail == null) {
+                return false;
+            }
+            try {
+                if (new JSONObject(detail).length() == 0) {
+                    return false;
+                }
+            } catch (JSONException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void recycleQuietly(Parcel parcel) {
+        if (parcel == null) {
+            return;
+        }
+        try {
+            parcel.recycle();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -361,7 +454,7 @@ public final class FakeInAppBillingService extends Binder {
             root.put("skuDetailsToken", "kibox_" + sku);
 
             JSONObject offer = new JSONObject();
-            offer.put("formattedPrice", "$1.00");
+            offer.put("formattedPrice", "$0.00");
             offer.put("priceAmountMicros", PRICE_MICROS);
             offer.put("priceCurrencyCode", "USD");
             offer.put("offerIdToken", "");

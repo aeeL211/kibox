@@ -98,7 +98,7 @@ class ComponentIndexTest {
               "versionCode": 252432038, "versionName": "0.3.19.252432",
               "minKiboxVersion": 1000,
               "apks": [
-                {"package": "com.google.android.gms", "file": "apks/gmscore.apk", "sha256": "$apkHash"}
+                {"package": "com.google.android.gms", "file": "apks/gmscore.apk", "sha256": "$apkHash", "versionName": "0.3.19.252432"}
               ],
               "files": {
                 "apks/gmscore.apk": "$apkHash",
@@ -108,7 +108,11 @@ class ComponentIndexTest {
         """.trimIndent()
         val manifest = ComponentManifestParser.parse(json)
         assertEquals("com.google.android.gms", manifest.apks.single().packageName)
+        assertEquals("0.3.19.252432", manifest.apks.single().versionName)
         assertEquals(2, manifest.files.size)
+        assertThrows(ModPackageException::class.java) {
+            ComponentManifestParser.parse(json.replace("\"versionName\": \"0.3.19.252432\"", "\"versionName\": \"\""))
+        }
         assertThrows(ModPackageException::class.java) {
             ComponentManifestParser.parse(json.replace("\"file\": \"apks/gmscore.apk\"", "\"file\": \"../gms.apk\""))
         }

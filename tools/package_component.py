@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,8 @@ import zipfile
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 ABI = "arm64-v8a"
 APK_ENTRY = "apks/gmscore.apk"
+VENDING_ENTRY = "apks/vending.apk"
+VENDING_PACKAGE = "com.android.vending"
 MAX_COMPONENT_BYTES = 30 * 1024 * 1024
 SIGNATURE_SUFFIXES = (".SF", ".RSA", ".DSA", ".EC")
 SKIP_META = {"META-INF/MANIFEST.MF"}
@@ -137,15 +140,51 @@ def build_notice(pin: dict, version_name: str) -> bytes:
         "- Built from source for arm64-v8a only.",
         "- Removed ML Kit barcode/document scanning and map rendering runtimes.",
         "- Applied Kibox Play Games fixes (profile creation, snapshots, leaderboards).",
+        "- Enabled FakeStore (vending-app) billing for Play Store price lookups.",
         "- Re-signed with the Kibox release key for installation inside the container.",
         "",
     ]
     return "\n".join(lines).encode("utf-8")
 
 
+def read_version_name(build_tools: pathlib.Path, apk: pathlib.Path) -> str:
+    aapt2 = find_tool(build_tools, "aapt2")
+    result = subprocess.run(
+        [str(aapt2), "dump", "badging", str(apk)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    match = re.search(r"versionName='([^']+)'", result.stdout)
+    if not match:
+        sys.exit(f"cannot read versionName from {apk}")
+    return match.group(1)
+
+
+def signed_apk_bytes(
+    build_tools: pathlib.Path,
+    apk: pathlib.Path,
+    work: pathlib.Path,
+    name: str,
+    keystore: pathlib.Path,
+    ks_pass: str,
+    key_alias: str,
+    key_pass: str,
+) -> bytes:
+    stripped = work / f"{name}-stripped.apk"
+    signed = work / f"{name}-signed.apk"
+    strip_apk(apk, stripped)
+    sign_apk(build_tools, stripped, signed, keystore, ks_pass, key_alias, key_pass)
+    data = signed.read_bytes()
+    if not data.startswith(b"PK"):
+        sys.exit(f"signed {apk.name} is not a zip archive")
+    return data
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", required=True, type=pathlib.Path)
+    parser.add_argument("--vending-apk", type=pathlib.Path)
     parser.add_argument("--pin", required=True, type=pathlib.Path)
     parser.add_argument("--source-dir", required=True, type=pathlib.Path)
     parser.add_argument("--build-tools", required=True, type=pathlib.Path)
@@ -158,6 +197,8 @@ def main() -> None:
 
     if not args.apk.is_file():
         sys.exit(f"missing built APK {args.apk}")
+    if args.vending_apk is not None and not args.vending_apk.is_file():
+        sys.exit(f"missing built vending APK {args.vending_apk}")
     keystore = pathlib.Path(args.keystore) if args.keystore else None
     if keystore is None or not keystore.is_file():
         sys.exit("missing release keystore")
@@ -174,24 +215,50 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as temp_dir:
         work = pathlib.Path(temp_dir)
-        stripped = work / "stripped.apk"
-        signed = work / "signed.apk"
-        strip_apk(args.apk, stripped)
-        sign_apk(
+        apk_bytes = signed_apk_bytes(
             args.build_tools,
-            stripped,
-            signed,
+            args.apk,
+            work,
+            "gms",
             keystore,
             args.ks_pass,
             args.key_alias,
             args.key_pass,
         )
-        apk_bytes = signed.read_bytes()
-
-    if not apk_bytes.startswith(b"PK"):
-        sys.exit("signed APK is not a zip archive")
+        vending_bytes = None
+        vending_version = None
+        if args.vending_apk is not None:
+            vending_version = read_version_name(args.build_tools, args.vending_apk)
+            vending_bytes = signed_apk_bytes(
+                args.build_tools,
+                args.vending_apk,
+                work,
+                "vending",
+                keystore,
+                args.ks_pass,
+                args.key_alias,
+                args.key_pass,
+            )
 
     files: dict[str, bytes] = {APK_ENTRY: apk_bytes}
+    apks = [
+        {
+            "package": pin["package"],
+            "file": APK_ENTRY,
+            "sha256": sha256_bytes(apk_bytes),
+            "versionName": pin["versionName"],
+        }
+    ]
+    if vending_bytes is not None:
+        files[VENDING_ENTRY] = vending_bytes
+        apks.append(
+            {
+                "package": VENDING_PACKAGE,
+                "file": VENDING_ENTRY,
+                "sha256": sha256_bytes(vending_bytes),
+                "versionName": vending_version,
+            }
+        )
     files.update(licenses)
     files["NOTICE"] = notice
     manifest = {
@@ -201,13 +268,7 @@ def main() -> None:
         "versionCode": pin["versionCode"],
         "versionName": pin["versionName"],
         "minKiboxVersion": pin["minKiboxVersion"],
-        "apks": [
-            {
-                "package": pin["package"],
-                "file": APK_ENTRY,
-                "sha256": sha256_bytes(apk_bytes),
-            }
-        ],
+        "apks": apks,
         "files": {path: sha256_bytes(data) for path, data in sorted(files.items())},
     }
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
@@ -221,7 +282,7 @@ def main() -> None:
     if size > MAX_COMPONENT_BYTES:
         package.unlink()
         sys.exit(f"component is {size} bytes, above the {MAX_COMPONENT_BYTES} byte budget")
-    if not manifest["apks"][0]["sha256"]:
+    if not all(apk["sha256"] for apk in manifest["apks"]):
         sys.exit("empty APK checksum")
 
     meta = {

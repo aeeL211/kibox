@@ -994,9 +994,8 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
     ): Boolean {
         var installed = true
         for (apk in active.manifest.apks) {
-            if (engine.componentVersionName(apk.packageName, spaceId) ==
-                active.manifest.versionName
-            ) {
+            val expectedVersion = apk.versionName ?: active.manifest.versionName
+            if (engine.componentVersionName(apk.packageName, spaceId) == expectedVersion) {
                 continue
             }
             val file = File(active.directory, apk.file)

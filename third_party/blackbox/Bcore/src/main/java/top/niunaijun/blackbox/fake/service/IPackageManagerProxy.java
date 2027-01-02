@@ -135,6 +135,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             
             
             if ("com.android.vending".equals(packageName)) {
+                PackageInfo guestInfo = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        packageName, flags, BlackBoxCore.getUserId());
+                if (guestInfo != null) {
+                    return guestInfo;
+                }
                 PackageInfo hostInfo = null;
                 int signFlags = Build.VERSION.SDK_INT >= 28
                         ? PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES

@@ -46,6 +46,11 @@ def make_tools(sdk: pathlib.Path) -> pathlib.Path:
         "out = args[args.index('--out') + 1]\n"
         "shutil.copyfile(args[-1], out)\n",
     )
+    write_executable(
+        build_tools / "aapt2",
+        "#!/usr/bin/env python3\n"
+        "print(\"package: name='com.android.vending' versionName='0.3.20.52225'\")\n",
+    )
     return build_tools
 
 
@@ -101,6 +106,8 @@ def main() -> None:
         pin_path.write_text(json.dumps(pin), encoding="utf-8")
         apk = root / "gmscore.apk"
         make_apk(apk)
+        vending_apk = root / "vending.apk"
+        make_apk(vending_apk)
         keystore = root / "kibox.jks"
         keystore.write_bytes(b"keystore")
         out = root / "dist"
@@ -110,6 +117,8 @@ def main() -> None:
             str(PACKAGE_SCRIPT),
             "--apk",
             str(apk),
+            "--vending-apk",
+            str(vending_apk),
             "--pin",
             str(pin_path),
             "--source-dir",
@@ -138,6 +147,7 @@ def main() -> None:
             expected = {
                 "component.json",
                 "apks/gmscore.apk",
+                "apks/vending.apk",
                 "LICENSE",
                 "LICENSES/Apache-2.0.txt",
                 "LICENSES/CC-BY-4.0.txt",
@@ -154,30 +164,39 @@ def main() -> None:
                     "package": "com.google.android.gms",
                     "file": "apks/gmscore.apk",
                     "sha256": sha256(archive.read("apks/gmscore.apk")),
-                }
+                    "versionName": "0.3.20.252432",
+                },
+                {
+                    "package": "com.android.vending",
+                    "file": "apks/vending.apk",
+                    "sha256": sha256(archive.read("apks/vending.apk")),
+                    "versionName": "0.3.20.52225",
+                },
             ]
             notice = archive.read("NOTICE").decode("utf-8")
             assert "Upstream tag: v0.3.19.252432" in notice, notice
             assert "Build tag: v0.3.20.252432" in notice, notice
+            assert "FakeStore" in notice, notice
             assert set(manifest["files"]) == expected - {"component.json"}
             for name, digest in manifest["files"].items():
                 assert sha256(archive.read(name)) == digest, name
 
-            apk_bytes = archive.read("apks/gmscore.apk")
-            signed = root / "signed.apk"
-            signed.write_bytes(apk_bytes)
-            with zipfile.ZipFile(signed) as apk_zip:
-                apk_names = set(apk_zip.namelist())
-                assert "lib/arm64-v8a/libcronet.so" in apk_names
-                assert not any(
-                    name.startswith("lib/") and not name.startswith("lib/arm64-v8a/")
-                    for name in apk_names
-                ), apk_names
-                assert "META-INF/CERT.RSA" not in apk_names
-                assert "META-INF/CERT.SF" not in apk_names
-                assert "META-INF/MANIFEST.MF" not in apk_names
-                assert "META-INF/services/example" in apk_names
-                assert "classes.dex" in apk_names
+            for entry in manifest["apks"]:
+                apk_bytes = archive.read(entry["file"])
+                signed = root / f"signed-{entry['package']}.apk"
+                signed.write_bytes(apk_bytes)
+                with zipfile.ZipFile(signed) as apk_zip:
+                    apk_names = set(apk_zip.namelist())
+                    assert "lib/arm64-v8a/libcronet.so" in apk_names
+                    assert not any(
+                        name.startswith("lib/") and not name.startswith("lib/arm64-v8a/")
+                        for name in apk_names
+                    ), apk_names
+                    assert "META-INF/CERT.RSA" not in apk_names
+                    assert "META-INF/CERT.SF" not in apk_names
+                    assert "META-INF/MANIFEST.MF" not in apk_names
+                    assert "META-INF/services/example" in apk_names
+                    assert "classes.dex" in apk_names
 
         meta = json.loads((out / "meta" / "gms.json").read_text(encoding="utf-8"))
         assert meta["name"] == "microG (Play Games)"

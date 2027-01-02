@@ -1,0 +1,12 @@
+diff --git a/play-services-base/core/src/main/kotlin/org/microg/gms/settings/SettingsProvider.kt b/play-services-base/core/src/main/kotlin/org/microg/gms/settings/SettingsProvider.kt
+--- a/play-services-base/core/src/main/kotlin/org/microg/gms/settings/SettingsProvider.kt
++++ b/play-services-base/core/src/main/kotlin/org/microg/gms/settings/SettingsProvider.kt
+@@ -405,7 +405,7 @@
+         when (key) {
+             Vending.LICENSING -> getSettingsBoolean(key, false)
+             Vending.LICENSING_PURCHASE_FREE_APPS -> getSettingsBoolean(key, false)
+-            Vending.BILLING -> getSettingsBoolean(key, false)
++            Vending.BILLING -> getSettingsBoolean(key, true)
+             Vending.ASSET_DELIVERY -> getSettingsBoolean(key, false)
+             Vending.ASSET_DEVICE_SYNC -> getSettingsBoolean(key, false)
+             Vending.SPLIT_INSTALL -> getSettingsBoolean(key, false)

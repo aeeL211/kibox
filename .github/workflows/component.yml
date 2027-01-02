@@ -63,6 +63,7 @@ jobs:
             || { echo "::error::microG tag moved: $actual != $commit"; exit 1; }
           git -C gms-src apply "$GITHUB_WORKSPACE/components/gms/build.patch"
           git -C gms-src apply "$GITHUB_WORKSPACE/components/gms/playgames.patch"
+          git -C gms-src apply "$GITHUB_WORKSPACE/components/gms/billing.patch"
           printf 'modules.nearby=false\nmodules.hms=false\n' > gms-src/local.properties
           git -C gms-src add -A
           git -C gms-src -c user.name="Kibox CI" -c user.email="kibox@localhost" \
@@ -75,13 +76,17 @@ jobs:
           log="$RUNNER_TEMP/gradle-component.log"
           ./gradlew --no-daemon --console=plain --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
-            :play-services-core:assembleMapboxDefaultRelease 2>&1 | tee "$log"
+            :play-services-core:assembleMapboxDefaultRelease \
+            :vending-app:assembleDefaultRelease 2>&1 | tee "$log"
           grep -F "$expected_version" "$log" \
             || { echo "::error::microG build did not report $expected_version"; exit 1; }
           apk=$(find play-services-core/build/outputs/apk -name '*.apk' | head -n 1)
           test -f "$apk" || { echo "::error::microG APK was not produced"; exit 1; }
+          vending_apk=$(find vending-app/build/outputs/apk -name '*.apk' | head -n 1)
+          test -f "$vending_apk" || { echo "::error::vending APK was not produced"; exit 1; }
           echo "MICROG_APK=$PWD/$apk" >> "$GITHUB_ENV"
-          ls -l "$apk"
+          echo "VENDING_APK=$PWD/$vending_apk" >> "$GITHUB_ENV"
+          ls -l "$apk" "$vending_apk"
 
       - name: Validate release signing secrets
         env:
@@ -117,6 +122,7 @@ jobs:
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           python3 tools/package_component.py \
             --apk "$MICROG_APK" \
+            --vending-apk "$VENDING_APK" \
             --pin components/gms/pin.json \
             --source-dir gms-src \
             --build-tools "$SDK/build-tools/35.0.0" \

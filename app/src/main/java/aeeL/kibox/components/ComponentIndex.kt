@@ -25,6 +25,7 @@ data class ComponentApk(
     val packageName: String,
     val file: String,
     val sha256: String,
+    val versionName: String? = null,
 )
 
 /** Parsed `component.json` of an extracted `.kzip` package. */
@@ -206,7 +207,15 @@ object ComponentManifestParser {
             if (!seen.add(file)) {
                 throw ModPackageException("Duplicate APK path: $file")
             }
-            apks.add(ComponentApk(packageName = packageName, file = file, sha256 = sha256))
+            val versionName = if (obj.has("versionName")) requireString(obj, "versionName") else null
+            apks.add(
+                ComponentApk(
+                    packageName = packageName,
+                    file = file,
+                    sha256 = sha256,
+                    versionName = versionName,
+                ),
+            )
         }
         return apks
     }
