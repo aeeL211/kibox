@@ -17,9 +17,6 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -51,53 +48,8 @@ public final class FakeInAppBillingService extends Binder {
     private static final Set<IBinder> FAKE_CONNECTIONS =
             Collections.newSetFromMap(new ConcurrentHashMap<IBinder, Boolean>());
 
-    private static final long DEFAULT_PRICE_MICROS = 999000L;
-
-    // US Play Store price tiers taken from the game's InAppPurchaseItem
-    // assets (usdValue), matching the game's native USD analytics currency.
-    private static final Map<String, Long> USD_PRICES_MICROS = new HashMap<>();
-
-    static {
-        USD_PRICES_MICROS.put("skin_bundle_all", 174990000L);
-        USD_PRICES_MICROS.put("skin_bundle_fur", 17990000L);
-        USD_PRICES_MICROS.put("skin_bundle_ice", 8990000L);
-        USD_PRICES_MICROS.put("skin_bundle_lava", 18990000L);
-        USD_PRICES_MICROS.put("skin_bundle_leaf", 1990000L);
-        USD_PRICES_MICROS.put("skin_bundle_purple", 38990000L);
-        USD_PRICES_MICROS.put("skin_bundle_pyroblaze", 38990000L);
-        USD_PRICES_MICROS.put("skin_bundle_salvagers", 25990000L);
-        USD_PRICES_MICROS.put("skin_bundle_undead", 25990000L);
-        USD_PRICES_MICROS.put("skin_bundle_voltaic", 31990000L);
-        USD_PRICES_MICROS.put("sku_10_chests", 24990000L);
-        USD_PRICES_MICROS.put("sku_10_chests_basic", 4990000L);
-        USD_PRICES_MICROS.put("sku_10_chests_deal", 19990000L);
-        USD_PRICES_MICROS.put("sku_10_chests_premium", 49990000L);
-        USD_PRICES_MICROS.put("sku_10_chests_silver", 9990000L);
-        USD_PRICES_MICROS.put("sku_20_chests", 49990000L);
-        USD_PRICES_MICROS.put("sku_20_chests_deal", 39990000L);
-        USD_PRICES_MICROS.put("sku_3_chests", 6990000L);
-        USD_PRICES_MICROS.put("sku_3_chests_premium", 12990000L);
-        USD_PRICES_MICROS.put("sku_50_chests", 99990000L);
-        USD_PRICES_MICROS.put("sku_chaos_pack", 17990000L);
-        USD_PRICES_MICROS.put("sku_chests_assorted", 7990000L);
-        USD_PRICES_MICROS.put("sku_disable_ads", 3990000L);
-        USD_PRICES_MICROS.put("sku_disable_ads_pack", 13990000L);
-        USD_PRICES_MICROS.put("sku_elemental_pack", 13990000L);
-        USD_PRICES_MICROS.put("sku_gems_1", 3490000L);
-        USD_PRICES_MICROS.put("sku_gems_2", 11990000L);
-        USD_PRICES_MICROS.put("sku_gems_2_sale", 8990000L);
-        USD_PRICES_MICROS.put("sku_gems_3", 27990000L);
-        USD_PRICES_MICROS.put("sku_gems_4", 49990000L);
-        USD_PRICES_MICROS.put("sku_gems_5", 36990000L);
-        USD_PRICES_MICROS.put("sku_shadowrath", 6990000L);
-        USD_PRICES_MICROS.put("sku_starter_pack", 17990000L);
-        USD_PRICES_MICROS.put("sku_starter_pack_2b", 6990000L);
-        USD_PRICES_MICROS.put("sku_starter_pack_sale", 14990000L);
-        USD_PRICES_MICROS.put("sku_super_pack", 34990000L);
-        USD_PRICES_MICROS.put("sku_super_pack_sale", 25990000L);
-        USD_PRICES_MICROS.put("sku_ultra_pack", 104990000L);
-        USD_PRICES_MICROS.put("sku_ultra_pack_2", 119990000L);
-    }
+    // Every paid item in every game is shown as USD $1.00.
+    private static final long PRICE_MICROS = 1000000L;
 
     private final String mGuestPackage;
 
@@ -405,13 +357,12 @@ public final class FakeInAppBillingService extends Binder {
             root.put("type", type);
             root.put("title", sku);
             root.put("name", sku);
-            root.put("description", "Stick War Legacy item");
+            root.put("description", "In-app item");
             root.put("skuDetailsToken", "kibox_" + sku);
 
-            long priceMicros = priceFor(sku);
             JSONObject offer = new JSONObject();
-            offer.put("formattedPrice", formatUsd(priceMicros));
-            offer.put("priceAmountMicros", priceMicros);
+            offer.put("formattedPrice", "$1.00");
+            offer.put("priceAmountMicros", PRICE_MICROS);
             offer.put("priceCurrencyCode", "USD");
             offer.put("offerIdToken", "");
             offer.put("offerId", "");
@@ -424,15 +375,6 @@ public final class FakeInAppBillingService extends Binder {
             Log.e(TAG, "Billing failed to build product json for " + sku, t);
             return null;
         }
-    }
-
-    private static long priceFor(String sku) {
-        Long price = USD_PRICES_MICROS.get(sku);
-        return price != null ? price : DEFAULT_PRICE_MICROS;
-    }
-
-    private static String formatUsd(long micros) {
-        return String.format(Locale.US, "$%.2f", micros / 1000000.0);
     }
 
     private static Bundle emptyPurchasesBundle() {
