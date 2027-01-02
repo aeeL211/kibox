@@ -25,8 +25,8 @@ catalog. Run the host unit tests in CI.
 
 ## 3. Mod module
 
-Create `mods/<id>/` (copy `mods/boku` or `mods/bbr2` as a starting point when
-the game uses the shared menu UI):
+Create `mods/<id>/` (copy `mods/swl` for a native-only mod driven by the host
+settings panel, or `mods/boku` when the game needs the in-game menu UI):
 
 - `build.gradle`: namespace `aeeL.mods`, `compileOnly project(':mods:api')`,
   `arm64-v8a` only, `minSdk 24`, and the module's CMake build under

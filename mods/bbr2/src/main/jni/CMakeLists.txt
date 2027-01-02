@@ -11,8 +11,8 @@ else()
   set(BBR2_BUILD_COMMIT_SHORT "${BBR2_BUILD_COMMIT}")
 endif()
 
-# Every source in the menu target is C++20. The vendored ShadowHook archive
-# keeps the C11 dialect it pins on its own target.
+# Every mod source is C++20. The vendored ShadowHook archive keeps the C11
+# dialect it pins on its own target.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -74,47 +74,29 @@ option(BBR2_LOG "Enable file logging" ON)
 # expensive, so keep them off unless a build is being diagnosed.
 option(BBR2_HOOK_DEBUG "Enable ShadowHook debug logs" OFF)
 
-# Menu side of the template: Java bridge, feature list and the native start entry.
-set(MENU_SOURCES
-  menu/feature_list.cpp
-  menu/menu.cpp
-  menu/jni.cpp
-  menu/setup.cpp
-  includes/utils.cpp
-)
-
-# Ported mod. Entry point, platform bridge, shared services and hooks.
+# Native-only mod. JNI_OnLoad reads the host settings path and starts the hooks.
 set(MOD_SOURCES
   "${BBR2_ROOT}/main.cpp"
   "${BBR2_ROOT}/feature_flags.cpp"
-  "${BBR2_ROOT}/feature_registry.cpp"
-  "${BBR2_ROOT}/jni_bridge.cpp"
-  "${BBR2_ROOT}/jni_cache.cpp"
-  "${BBR2_ROOT}/jni_util.cpp"
   "${BBR2_ROOT}/log.cpp"
   "${BBR2_ROOT}/hook_manager.cpp"
   "${BBR2_ROOT}/info.cpp"
   "${BBR2_ROOT}/hooks.cpp"
 )
 
-add_library(bbr2 SHARED
-  ${MENU_SOURCES}
-  ${MOD_SOURCES}
-)
+add_library(bbr2 SHARED ${MOD_SOURCES})
 
 target_include_directories(bbr2 PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${CMAKE_CURRENT_SOURCE_DIR}/includes"
   "${BBR2_ROOT}"
   "${SHADOWHOOK_DIR}/include"
 )
 
 # Every hook signature has to keep parameters it does not read, so unused
 # parameters are exempt; every other warning is fatal. Only the mod sources
-# are held to this: the menu template is upstream code.
+# are held to this: the vendored ShadowHook archive is upstream code.
 set_source_files_properties(${MOD_SOURCES} PROPERTIES
   COMPILE_OPTIONS "-Wall;-Wextra;-Wshadow;-Wno-unused-parameter;-Werror")
-set_source_files_properties(${MENU_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 
 # Size and codegen: no exceptions or RTTI, one section per function and data
 # item so the linker can drop what no hook reaches. Unwind tables stay on: a
@@ -139,9 +121,9 @@ target_link_options(bbr2 PRIVATE
   # Inline hook engines identify proxies by address. Safe ICF only folds
   # functions whose address is never taken, so two hook proxies stay distinct.
   -Wl,--icf=safe
-  # Exactly one symbol leaves this library: the native start entry called from
-  # the mod entry class. The version script hides ShadowHook internals, so
-  # --exclude-libs is not needed here.
+  # Exactly one symbol leaves this library: JNI_OnLoad, called by System.load.
+  # The version script hides ShadowHook internals, so --exclude-libs is not
+  # needed here.
   -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map
   # CI keeps the CMake output for addr2line and AGP strips the copy inside the
   # APK. The build-id ties a crash offset to the exact library.

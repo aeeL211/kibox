@@ -57,11 +57,7 @@ def main() -> None:
         bbr2_aar = root / "bbr2-release.aar"
         write_aar(
             bbr2_aar,
-            {
-                "classes.jar": b"classes",
-                "jni/arm64-v8a/libbbr2mod.so": b"bbr2-so",
-                "assets/fonts/itim.ttf": b"font",
-            },
+            {"jni/arm64-v8a/libbbr2mod.so": b"bbr2-so"},
         )
         out = root / "dist"
         command = [
@@ -111,21 +107,17 @@ def main() -> None:
             meta = json.loads((out / "meta" / "swl.json").read_text(encoding="utf-8"))
             assert meta["versionCode"] == 1100
 
-        with zipfile.ZipFile(out / "bbr2-102.kmod") as archive:
+        with zipfile.ZipFile(out / "bbr2-103.kmod") as archive:
             names = set(archive.namelist())
-            assert names == {
-                "mod.json",
-                "classes.dex",
-                "lib/arm64-v8a/libbbr2mod.so",
-                "assets/fonts/itim.ttf",
-            }, names
+            assert names == {"mod.json", "lib/arm64-v8a/libbbr2mod.so"}, names
             manifest = json.loads(archive.read("mod.json"))
             assert manifest["game"] == "com.vectorunit.cobalt.googleplay"
-            assert manifest["entry"] == "aeeL.mods.Bootstrap"
-            assert manifest["dex"] == "classes.dex"
+            assert "entry" not in manifest
+            assert manifest["dex"] is None
+            assert len(manifest["settings"]) == 11
             assert manifest["files"]["lib/arm64-v8a/libbbr2mod.so"] == hashlib.sha256(b"bbr2-so").hexdigest()
             meta = json.loads((out / "meta" / "bbr2.json").read_text(encoding="utf-8"))
-            assert meta["versionCode"] == 102
+            assert meta["versionCode"] == 103
         print("package_mods self-check passed")
 
 

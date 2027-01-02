@@ -231,6 +231,13 @@ class NumberRow(private val context: Context, private val dialogs: Dialogs) : Ho
         plus.contentDescription = context.getString(R.string.number_increase, setting.label)
         minus.enable(enabled && number.value > number.min)
         plus.enable(enabled && number.value < number.max)
+        amount.onTap {
+            if (enabled && !choosing) {
+                dialogs.number(setting.label, number.value, number.min, number.max, step) {
+                    set(it)
+                }
+            }
+        }
     }
 
     /** Per-option text comes from the optional string-array mod_option_desc_<key>. */

@@ -97,6 +97,7 @@
     <string name="number_decrease">Kurangi %1$s</string>
     <string name="number_unit">%1$d %2$s</string>
     <string name="choice_description">%1$s: %2$s</string>
+    <string name="mod_setting_range">Masukkan angka %1$d sampai %2$d</string>
 
     <!-- Progres -->
     <string name="phase_downloading">Mengunduh</string>

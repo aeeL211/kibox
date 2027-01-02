@@ -1,5 +1,5 @@
-// The Beach Buggy Racing 2 menu packaged as a downloadable .kmod. The Kotlin
-// sources live under src/main/, so the mod builds without a second repository.
+// The Beach Buggy Racing 2 mod packaged as a downloadable .kmod. Native-only:
+// the host loads libbbr2mod.so and the native JNI_OnLoad starts the hooks.
 // Nothing here is bundled into the host APK.
 plugins {
     alias(libs.plugins.android.library)
@@ -27,19 +27,6 @@ android {
         }
     }
 
-    // aeeL.mods.BuildConfig.DEBUG drives logcat and the log header.
-    buildFeatures {
-        buildConfig = true
-    }
-
-    sourceSets {
-        main {
-            // The Kotlin sources live next to the Java layout; AGP's built-in
-            // Kotlin source set has to be pointed at that tree explicitly.
-            kotlin.directories.add("$projectDir/src/main/java")
-        }
-    }
-
     externalNativeBuild {
         cmake {
             path file("$projectDir/src/main/jni/CMakeLists.txt")
@@ -52,9 +39,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
     }
-}
-
-dependencies {
-    // The host classloader provides the mod contract at runtime.
-    compileOnly project(':mods:api')
 }

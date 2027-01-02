@@ -58,7 +58,7 @@ char gHeaderPrefix[kHeaderMax] = {};
 char gHeaderSuffix[kHeaderMax] = {};
 
 // Lines produced before Java calls init are kept here and flushed once the fd
-// exists, so the library constructor and the menu start are not lost.
+// exists, so early native logs are not lost.
 char gPending[kPendingMax][kPendingLength] = {};
 int gPendingNext = 0;
 int gPendingCount = 0;

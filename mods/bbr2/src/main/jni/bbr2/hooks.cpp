@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "feature_flags.h"
-#include "feature_registry.h"
 #include "hook_manager.h"
 #include "log.h"
 
@@ -46,14 +45,12 @@ constexpr uintptr_t kActiveProfile = 0xe84ff0;
 constexpr uintptr_t kDecorationObject = 0xe85000;
 constexpr uintptr_t kGameVm = 0xe88c00;
 constexpr uintptr_t kGlobalItems = 0xe85548;
-constexpr uintptr_t kCurrencyMask = 0xe85528;
 constexpr uintptr_t kPublishStats = 0x7c623c;
-constexpr uintptr_t kGenerateToolboxRewards = 0x79f7d8;
-constexpr uintptr_t kToolboxStarName = 0x1cda80;
 constexpr uintptr_t kOwnedMapInsertDecal = 0x6db9b0;
 constexpr uintptr_t kOwnedMapErase = 0x6df030;
 constexpr uintptr_t kDecalQuantityGet = 0x6c1428;
 constexpr uintptr_t kDecalQuantityAdd = 0x6c120c;
+constexpr uintptr_t kUpgradeLookup = 0x5a4eb8;
 constexpr uintptr_t kStringCtor = 0x487b30;
 constexpr uintptr_t kOperatorDelete = 0xd8c700;
 
@@ -79,15 +76,10 @@ constexpr uint32_t kAdsShowWord0 = 0xd101c3ffu;
 constexpr uint32_t kAdsShowWord1 = 0xa9037bfdu;
 constexpr uint32_t kPublishStatsWord0 = 0xfc1b0fe8u;
 constexpr uint32_t kPublishStatsWord1 = 0xa9017bfdu;
-constexpr uint32_t kGenerateToolboxRewardsWord0 = 0xd10503ffu;
-constexpr uint32_t kGenerateToolboxRewardsWord1 = 0x6d0d23e9u;
 
 std::atomic<uintptr_t> gBias{0};
 std::atomic<bool> gPending{false};
 std::atomic<int32_t> gLastProgress{0};
-void* gCurrencyProfile = nullptr;
-int32_t gAppliedCoins = -1;
-int32_t gAppliedGems = -1;
 
 uint32_t gUnlockMask = 0;
 std::vector<uint8_t*> gOwnedFlags;
@@ -105,7 +97,6 @@ void* gAdsPossibleOrig = nullptr;
 void* gAdsPreloadOrig = nullptr;
 void* gAdsShowOrig = nullptr;
 void* gPublishStatsOrig = nullptr;
-void* gGenerateToolboxRewardsOrig = nullptr;
 
 }  // namespace
 
@@ -311,40 +302,6 @@ void setGlobalStatIfPresent(uintptr_t bias, const char* key, int32_t value) {
   reinterpret_cast<SetIntFn>(bias + kSlotSetInt)(slot, value);
 }
 
-void writeCurrencyField(char* profile, uintptr_t offset, uint32_t mask,
-                        int32_t value) {
-  if (value < 0) value = 0;
-  uint32_t* fields = reinterpret_cast<uint32_t*>(profile + offset);
-  fields[0] = static_cast<uint32_t>(value) ^ mask;
-  fields[1] = mask;
-  fields[2] = mask;
-  fields[3] = mask;
-}
-
-// The engine HUD sync adds the global Game.<currency> counters to profile
-// Initial, so a rewrite of Initial must clear those counters too.
-void resetGlobalCurrencyCounters(uintptr_t bias, const char* currency) {
-  void* vm = *reinterpret_cast<void**>(bias + kGameVm);
-  if (!vm) return;
-  void* globals = static_cast<char*>(vm) + 0x38;
-  if (*reinterpret_cast<int32_t*>(globals) != 6) return;
-  void* game = dictSlot(bias, globals, "Game");
-  if (!game || *reinterpret_cast<int32_t*>(game) != 6) return;
-  void* ledger = dictSlot(bias, game, currency);
-  if (!ledger || *reinterpret_cast<int32_t*>(ledger) != 6) return;
-  using SlotFn = void* (*)(void*, const char*);
-  auto lookup = reinterpret_cast<SlotFn>(bias + kDictLookup);
-  static const char* const keys[] = {"Earned", "Purchased", "Spent"};
-  using SetIntFn = void (*)(void*, int32_t);
-  for (const char* key : keys) {
-    void* slot = lookup(ledger, key);
-    if (!slot) continue;
-    int32_t type = *reinterpret_cast<int32_t*>(slot);
-    if (type != 1 && type != 2 && type != 7) continue;
-    reinterpret_cast<SetIntFn>(bias + kSlotSetInt)(slot, 0);
-  }
-}
-
 struct Thresholds {
   char* data = nullptr;
   int count = 0;
@@ -379,8 +336,7 @@ void applyProgress(uintptr_t bias, void* profile) {
   if (table.count == 0) return;
   int maxIndex = table.count - 1;
   // The newer control wins when both inputs have a stored value.
-  bool useXp = gLastProgress.load(std::memory_order_relaxed) ==
-                   feature_number::kSetXp
+  bool useXp = gLastProgress.load(std::memory_order_relaxed) == 1
                    ? xp > 0
                    : level <= 0 && xp > 0;
   int index = 0;
@@ -401,7 +357,7 @@ void applyProgress(uintptr_t bias, void* profile) {
     }
   } else {
     int32_t requested = level > 0 ? level : 0;
-    // The menu number is the visible level, one-based like the game UI.
+    // The setting value is the visible level, one-based like the game UI.
     int32_t zeroBased = requested > 0 ? requested - 1 : 0;
     if (zeroBased > maxIndex) zeroBased = maxIndex;
     index = static_cast<int>(zeroBased);
@@ -425,68 +381,54 @@ void applyPowerUpItems(char* profile, int32_t amount) {
   }
 }
 
-void applyPowerUpLevels(char* profile, int32_t level) {
+void applyPowerUpLevels(uintptr_t bias, char* profile) {
   constexpr uintptr_t kPowerUpListHead = 0x4c8;
+  constexpr uintptr_t kPowerUpName = 0x40;
   constexpr uintptr_t kPowerUpLevel = 0x58;
   constexpr int kMaxPowerUpNodes = 4096;
+  constexpr int32_t kProbeLimit = 4096;
+  void* db = *reinterpret_cast<void**>(bias + kGlobalItems);
+  if (!db) return;
+  using LookupFn = void* (*)(void*, const char*, int32_t);
+  auto lookup = reinterpret_cast<LookupFn>(bias + kUpgradeLookup);
   char* node = *reinterpret_cast<char**>(profile + kPowerUpListHead);
   for (int i = 0; node && i < kMaxPowerUpNodes; i++) {
-    int32_t* current = reinterpret_cast<int32_t*>(node + kPowerUpLevel);
-    if (*current < level) *current = level;
+    const char* name = stringAt(node, kPowerUpName);
+    if (name && name[0]) {
+      int32_t* current =
+          reinterpret_cast<int32_t*>(node + kPowerUpLevel);
+      int64_t start = static_cast<int64_t>(*current) + 1;
+      if (start < 0) start = 0;
+      if (start < kProbeLimit && lookup(db, name, static_cast<int32_t>(start))) {
+        int32_t maxLevel = static_cast<int32_t>(start);
+        for (int32_t index = maxLevel + 1; index < kProbeLimit; index++) {
+          if (!lookup(db, name, index)) break;
+          maxLevel = index;
+        }
+        if (maxLevel > *current) *current = maxLevel;
+      }
+    }
     node = *reinterpret_cast<char**>(node);
   }
 }
 
 void applyDecalQuantities(uintptr_t bias, int32_t target);
 
-void applyProfile(uintptr_t bias, void* profile, bool rewriteCurrency) {
+void applyProfile(uintptr_t bias, void* profile) {
   if (!profile) return;
   Features& f = features();
-  uint32_t mask = *reinterpret_cast<const uint32_t*>(bias + kCurrencyMask);
   char* base = static_cast<char*>(profile);
-  int32_t coins = f.coins.load(std::memory_order_relaxed);
-  int32_t gems = f.gems.load(std::memory_order_relaxed);
-  int32_t decals = f.decals.load(std::memory_order_relaxed);
+  int32_t customDesign = f.customDesign.load(std::memory_order_relaxed);
   int32_t powerUpItems = f.powerUpItems.load(std::memory_order_relaxed);
-  int32_t maxPowerUpLevel = f.maxPowerUpLevel.load(std::memory_order_relaxed);
-  if (profile != gCurrencyProfile) {
-    gCurrencyProfile = profile;
-    gAppliedCoins = -1;
-    gAppliedGems = -1;
-  }
-  if (coins <= 0) gAppliedCoins = -1;
-  if (gems <= 0) gAppliedGems = -1;
-  // Only a queued menu change may rewrite the ledger once per target; a
-  // publish tick must not overwrite currency earned or purchased afterward.
-  if (rewriteCurrency && coins > 0 && gAppliedCoins != coins) {
-    writeCurrencyField(base, 1168, mask, coins);
-    resetGlobalCurrencyCounters(bias, "StandardCurrency");
-    gAppliedCoins = coins;
-    setProfileStatIfPresent(bias, profile, "SC", coins);
-    setProfileStatIfPresent(bias, profile, "StandardCurrency", coins);
-    setProfileStatIfPresent(bias, profile, "Coins", coins);
-    setGlobalStatIfPresent(bias, "SC", coins);
-    setGlobalStatIfPresent(bias, "StandardCurrency", coins);
-    setGlobalStatIfPresent(bias, "Coins", coins);
-  }
-  if (rewriteCurrency && gems > 0 && gAppliedGems != gems) {
-    writeCurrencyField(base, 1192, mask, gems);
-    resetGlobalCurrencyCounters(bias, "PremiumCurrency");
-    gAppliedGems = gems;
-    setProfileStatIfPresent(bias, profile, "PC", gems);
-    setProfileStatIfPresent(bias, profile, "PremiumCurrency", gems);
-    setProfileStatIfPresent(bias, profile, "Gems", gems);
-    setGlobalStatIfPresent(bias, "PC", gems);
-    setGlobalStatIfPresent(bias, "PremiumCurrency", gems);
-    setGlobalStatIfPresent(bias, "Gems", gems);
-  }
-  if (decals > 0) {
-    setProfileStatIfPresent(bias, profile, "Decals", decals);
-    setGlobalStatIfPresent(bias, "Decals", decals);
-    applyDecalQuantities(bias, decals);
+  if (customDesign > 0) {
+    setProfileStatIfPresent(bias, profile, "Decals", customDesign);
+    setGlobalStatIfPresent(bias, "Decals", customDesign);
+    applyDecalQuantities(bias, customDesign);
   }
   if (powerUpItems > 0) applyPowerUpItems(base, powerUpItems);
-  if (maxPowerUpLevel > 0) applyPowerUpLevels(base, maxPowerUpLevel);
+  if (f.maxPowerUpLevel.load(std::memory_order_relaxed)) {
+    applyPowerUpLevels(bias, base);
+  }
   applyProgress(bias, profile);
 }
 
@@ -603,7 +545,7 @@ void eraseOwnedNames(uintptr_t bias, void* context,
 }
 
 void applyDecalOwned(uintptr_t bias) {
-  bool active = features().decals.load(std::memory_order_relaxed) > 0;
+  bool active = features().customDesign.load(std::memory_order_relaxed) > 0;
   if (active) {
     void* deco = *reinterpret_cast<void**>(bias + kDecorationObject);
     void* items = *reinterpret_cast<void**>(bias + kGlobalItems);
@@ -693,53 +635,39 @@ void applyUnlock(uintptr_t bias) {
   }
 }
 
-void applyActiveStats(uintptr_t bias, bool rewriteCurrency) {
+void applyActiveStats(uintptr_t bias) {
   Features& f = features();
-  bool anyStat = f.coins.load(std::memory_order_relaxed) > 0 ||
-                 f.gems.load(std::memory_order_relaxed) > 0 ||
-                 f.decals.load(std::memory_order_relaxed) > 0 ||
+  bool anyStat = f.customDesign.load(std::memory_order_relaxed) > 0 ||
                  f.powerUpItems.load(std::memory_order_relaxed) > 0 ||
+                 f.maxPowerUpLevel.load(std::memory_order_relaxed) ||
                  f.xp.load(std::memory_order_relaxed) > 0 ||
                  f.level.load(std::memory_order_relaxed) > 0;
   if (!anyStat) return;
   // Only the active profile is touched so other save slots stay unchanged.
   void* profile = activeProfile(bias);
-  if (profile) applyProfile(bias, profile, rewriteCurrency);
+  if (profile) applyProfile(bias, profile);
 }
 
 // Scripts keep reading profile stats for the HUD, so the getter hooks are the
-// game-thread trigger for changes queued by the menu.
+// game-thread trigger for changes queued by the settings poller.
 void flushPending() {
   if (!gPending.exchange(false, std::memory_order_acq_rel)) return;
   uintptr_t bias = gBias.load(std::memory_order_acquire);
   if (!bias) return;
   applyUnlock(bias);
-  applyActiveStats(bias, true);
+  applyActiveStats(bias);
 }
 
 void hookPublishStats(void* self, void* arg1, void* arg2) {
   uintptr_t bias = gBias.load(std::memory_order_acquire);
   if (bias) {
-    bool pending =
-        gPending.exchange(false, std::memory_order_acq_rel);
+    gPending.exchange(false, std::memory_order_acq_rel);
     applyUnlock(bias);
-    applyActiveStats(bias, pending);
+    applyActiveStats(bias);
   }
   auto original =
       reinterpret_cast<void (*)(void*, void*, void*)>(gPublishStatsOrig);
   if (original) original(self, arg1, arg2);
-}
-
-void hookGenerateToolboxRewards(const char* name, int32_t level, void* out) {
-  uintptr_t bias = gBias.load(std::memory_order_acquire);
-  if (bias && features().richestChest.load(std::memory_order_relaxed)) {
-    name = reinterpret_cast<const char*>(bias + kToolboxStarName);
-    level = 0x7fffffff;
-  }
-  auto original =
-      reinterpret_cast<void (*)(const char*, int32_t, void*)>(
-          gGenerateToolboxRewardsOrig);
-  if (original) original(name, level, out);
 }
 
 bool hookAdsPossible(void* self) {
@@ -857,7 +785,7 @@ int32_t statOverride(const char* key, bool* active) {
   if (!key) return 0;
   int32_t value = -1;
   if (std::strcmp(key, "Decals") == 0) {
-    value = f.decals.load(std::memory_order_relaxed);
+    value = f.customDesign.load(std::memory_order_relaxed);
   }
   if (value <= 0) return 0;
   *active = true;
@@ -1041,23 +969,12 @@ void installBbr2Hooks() {
   } else {
     LOGE("publishStats signature mismatch");
   }
-  const uintptr_t generateToolboxRewards = bias + kGenerateToolboxRewards;
-  if (matchesPrologue(generateToolboxRewards, kGenerateToolboxRewardsWord0,
-                      kGenerateToolboxRewardsWord1)) {
-    installAddrHook(generateToolboxRewards,
-                    reinterpret_cast<void*>(&hookGenerateToolboxRewards),
-                    &gGenerateToolboxRewardsOrig, "generateToolboxRewards");
-  } else {
-    LOGE("generateToolboxRewards signature mismatch");
-  }
   LOGI("BBR2 hooks installed: %d", countHookInstalled());
   gPending.store(true, std::memory_order_release);
 }
 
-void syncBbr2Features(jint featureNumber, jint target) {
-  if (target > 0 && (featureNumber == feature_number::kSetXp ||
-                     featureNumber == feature_number::kSetLevel)) {
-    gLastProgress.store(featureNumber, std::memory_order_release);
-  }
-  gPending.store(true, std::memory_order_release);
+void requestBbr2Sync(bool changed, bool xpChanged, bool levelChanged) {
+  if (xpChanged) gLastProgress.store(1, std::memory_order_release);
+  if (levelChanged) gLastProgress.store(2, std::memory_order_release);
+  if (changed) gPending.store(true, std::memory_order_release);
 }

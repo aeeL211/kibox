@@ -1,9 +1,8 @@
-/* The mod entry class resolves the native start method by JNI name after
- * loading the library. Everything else, including ShadowHook internals, stays
- * local. */
+/* The host loads the library with System.load and reads the settings path in
+ * JNI_OnLoad. Everything else, including ShadowHook internals, stays local. */
 {
   global:
-    Java_aeeL_mods_BootstrapKt_nativeStart;
+    JNI_OnLoad;
   local:
     *;
 };

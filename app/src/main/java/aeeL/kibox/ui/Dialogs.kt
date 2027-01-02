@@ -3,6 +3,8 @@ package aeeL.kibox.ui
 import aeeL.kibox.R
 import android.app.AlertDialog
 import android.content.Context
+import android.text.InputType
+import android.widget.EditText
 
 class Choice(
     val label: String,
@@ -70,6 +72,35 @@ class Dialogs(private val context: Context) {
             list.addView(item, context.spaced())
         }
         show(picker)
+    }
+
+    /** Direct numeric entry for a mod setting, validated against its schema. */
+    fun number(
+        title: String, initial: Int, minimum: Int, maximum: Int, step: Int,
+        onValue: (Int) -> Unit
+    ) {
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(initial.toString())
+            setSelectAllOnFocus(true)
+            setTextColor(context.color(R.color.text))
+            setHintTextColor(context.color(R.color.text_dim))
+        }
+        val next = builder(title, input)
+            .setPositiveButton(context.getString(R.string.action_format, "OK"), null)
+            .create()
+        show(next)
+        next.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            val value = input.text?.toString()?.trim()?.toIntOrNull()
+            if (value == null || value !in minimum..maximum ||
+                (value.toLong() - minimum.toLong()) % step.toLong() != 0L
+            ) {
+                input.error = context.getString(R.string.mod_setting_range, minimum, maximum)
+                return@setOnClickListener
+            }
+            next.dismiss()
+            onValue(value)
+        }
     }
 
     fun dismiss() {
