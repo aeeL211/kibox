@@ -448,7 +448,7 @@ object Transition {
         val base = if (opening) MORPH_OPEN_MS else MORPH_CLOSE_MS
         val animator = ValueAnimator.ofFloat(from, to)
         animator.duration = (base * Math.max(0.5f, Math.abs(to - from))).toLong()
-        animator.interpolator = if (opening) EASE_OUT_STRONG else STANDARD
+        animator.interpolator = if (opening) android.view.animation.OvershootInterpolator(1.8f) else STANDARD
         val cancelled = booleanArrayOf(false)
         animator.addUpdateListener { animation ->
             m.progress = animation.animatedValue as Float

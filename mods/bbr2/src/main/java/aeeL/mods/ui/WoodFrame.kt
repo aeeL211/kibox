@@ -16,8 +16,8 @@ import android.graphics.drawable.Drawable
 
 class WoodFrame(context: Context) : Drawable() {
     private companion object {
-        private val WOOD: Int = Theme.ICON_BOX
-        private val OUTLINE: Int = 0xFF1B1209.toInt()
+        private val WOOD: Int = Theme.HEADER
+        private val OUTLINE: Int = Theme.OUTLINE
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -28,7 +28,7 @@ class WoodFrame(context: Context) : Drawable() {
 
     init {
         radius = Theme.dp(context, Theme.RADIUS_PANEL)
-        outline = Math.max(1f, Theme.dp(context, 1f))
+        outline = Math.max(1f, Theme.dp(context, 2.5f))
     }
 
     override fun draw(canvas: Canvas) {

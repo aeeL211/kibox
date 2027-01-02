@@ -38,88 +38,91 @@ import java.io.File
 
 object Theme {
     @JvmField
-    val HEADER: Int = 0xFF996C34.toInt()
+    val OUTLINE: Int = 0xFF0B2233.toInt()
 
     @JvmField
-    val BODY: Int = 0xFFFACA82.toInt()
+    val HEADER: Int = 0xFF063A5C.toInt()
 
     @JvmField
-    val ROW: Int = 0xFFDCB983.toInt()
+    val BODY: Int = 0xFF22496A.toInt()
 
     @JvmField
-    val ICON_BOX: Int = 0xFF81521D.toInt()
+    val ROW: Int = 0xFF1B3D52.toInt()
 
     @JvmField
-    val TITLE_TEXT: Int = 0xFFEABD7B.toInt()
+    val ICON_BOX: Int = 0xFF0077C2.toInt()
 
     @JvmField
-    val TEXT: Int = 0xFF2B1A08.toInt()
+    val TITLE_TEXT: Int = 0xFFFFFFFF.toInt()
 
     @JvmField
-    val STROKE_CONTROL: Int = 0xFFB28950.toInt()
+    val TEXT: Int = 0xFFFFFFFF.toInt()
 
     @JvmField
-    val SWITCH_ON_TRACK: Int = 0xFFF8B551.toInt()
+    val STROKE_CONTROL: Int = 0xFF4D84AA.toInt()
 
     @JvmField
-    val SWITCH_ON_KNOB: Int = 0xFFFFF799.toInt()
+    val SWITCH_ON_TRACK: Int = 0xFFFFB000.toInt()
 
     @JvmField
-    val SWITCH_OFF_TRACK: Int = 0xFFB28950.toInt()
+    val SWITCH_ON_KNOB: Int = 0xFFFFE94D.toInt()
 
     @JvmField
-    val SWITCH_OFF_KNOB: Int = 0xFFCEA972.toInt()
+    val SWITCH_OFF_TRACK: Int = 0xFF0B2233.toInt()
 
     @JvmField
-    val TAN: Int = 0xFFC9A56F.toInt()
+    val SWITCH_OFF_KNOB: Int = 0xFF5C87A6.toInt()
 
     @JvmField
-    val TRACK: Int = 0xFF936832.toInt()
+    val TAN: Int = 0xFF0B2E45.toInt()
 
     @JvmField
-    val ACTIVE_BORDER: Int = 0xFFF6F6F6.toInt()
+    val TRACK: Int = 0xFF005A94.toInt()
 
     @JvmField
-    val BUTTON_FILL: Int = 0xFFCEA972.toInt()
+    val ACTIVE_BORDER: Int = 0xFFFFD814.toInt()
 
     @JvmField
-    val BUTTON_FILL_PRESS: Int = 0xFFB68F55.toInt()
+    val BUTTON_FILL: Int = 0xFF0077C2.toInt()
 
     @JvmField
-    val STRIP_TEXT: Int = 0xFFE3E3E3.toInt()
+    val BUTTON_FILL_PRESS: Int = 0xFF005E9E.toInt()
 
     @JvmField
-    val BODY_SHADOW: Int = 0x66C27A24
+    val STRIP_TEXT: Int = 0xFFD5E8F5.toInt()
 
     @JvmField
-    val ROW_PRESS: Int = 0xFFC8A265.toInt()
+    val BODY_SHADOW: Int = 0x55061A28
 
     @JvmField
-    val HEADER_PRESS: Int = 0xFF7F5A28.toInt()
+    val ROW_PRESS: Int = 0xFF2A5C7C.toInt()
 
     @JvmField
-    val ICON_LIGHT: Int = 0xFFCCAA77.toInt()
+    val HEADER_PRESS: Int = 0xFF0A4C75.toInt()
 
     @JvmField
-    val ICON_MID: Int = 0xFFBB8855.toInt()
+    val ICON_LIGHT: Int = 0xFFBFDDF2.toInt()
 
     @JvmField
-    val ICON_DARK: Int = 0xFF996633.toInt()
+    val ICON_MID: Int = 0xFF6FA8D0.toInt()
 
     @JvmField
-    val BUTTON_BORDER: Int = 0xFFDCB983.toInt()
+    val ICON_DARK: Int = 0xFF0B2233.toInt()
+
+    @JvmField
+    val BUTTON_BORDER: Int = 0xFF2A9AE0.toInt()
 
     @JvmField
     val FOOTER: Int = HEADER
 
     @JvmField
-    val MUTED: Int = ICON_BOX
+    val MUTED: Int = 0xFFA9CDE6.toInt()
 
     @JvmField
     val ACCENT: Int = TITLE_TEXT
 
-    const val RADIUS_PANEL = 3f
-    const val RADIUS_ROW = 5f
+    const val RADIUS_PANEL = 9f
+    const val RADIUS_ROW = 8f
     const val RADIUS_THUMB = 3f
 
     const val BOLD_CONTROL = 3f
@@ -140,11 +143,11 @@ object Theme {
     const val SLIDER_HEIGHT_DP = 32f
 
     const val SLIDER_PAD_DP = 6f
-    private const val SLIDER_INSET_DP = 14f
+    private const val SLIDER_INSET_DP = 8f
     private const val SLIDER_THUMB_WIDTH_DP = 12f
     private const val SLIDER_THUMB_HEIGHT_DP = 28f
     private const val SLIDER_THUMB_GROW_DP = 2f
-    private const val WAVE_RADIUS_DP = 3f
+    private const val WAVE_RADIUS_DP = 0f
     private const val WAVE_SPACING_DP = 8f
     private const val SHADOW_WIDTH_DP = 14f
 
@@ -152,7 +155,7 @@ object Theme {
     private const val PRESS_OUT_FADE_MS = 160
     private const val CHECK_FADE_MS = 120
 
-    private const val FONT_ASSET_PATH = "fonts/itim.ttf"
+    private const val FONT_ASSET_PATH = "fonts/chewy.ttf"
     private var cachedFont: Typeface? = null
     private var fontFile: File? = null
 
@@ -195,6 +198,7 @@ object Theme {
             view.paintFlags = view.paintFlags and Paint.FAKE_BOLD_TEXT_FLAG.inv()
             if (view !is EditText) {
                 removeBoldSpans(view)
+                outlineText(view)
             }
         }
 
@@ -239,6 +243,7 @@ object Theme {
         textView.setTextSize(sizeSp)
         textView.setTextColor(color)
         textView.typeface = font(context)
+        outlineText(textView)
         return textView
     }
 
@@ -324,8 +329,7 @@ object Theme {
     fun body(context: Context): Drawable = BodyDrawable(context)
 
     @JvmStatic
-    fun sectionHeader(context: Context): Drawable =
-        roundedBox(HEADER, RADIUS_ROW, 0f, HEADER, context)
+    fun sectionHeader(context: Context): Drawable = bevel(context, HEADER)
 
     @JvmStatic
     fun sectionHeaderPress(context: Context): Drawable = pressState(
@@ -334,11 +338,7 @@ object Theme {
     )
 
     @JvmStatic
-    fun sectionBody(context: Context): Drawable {
-        val drawable = GradientDrawable()
-        drawable.setColor(0x00000000)
-        return drawable
-    }
+    fun sectionBody(context: Context): Drawable = roundedBox(0x330B2233, RADIUS_ROW, 0f, 0, context)
 
     @JvmStatic
     fun createRow(context: Context): Drawable = rowPress(context)
@@ -366,18 +366,13 @@ object Theme {
     }
 
     @JvmStatic
-    fun button(context: Context): Drawable =
-        roundedBox(ICON_BOX, RADIUS_PANEL, BOLD_CONTROL, BUTTON_BORDER, context)
+    fun button(context: Context): Drawable = bevel(context, ICON_BOX)
 
     @JvmStatic
-    fun activeButton(context: Context): Drawable =
-        roundedBox(ICON_BOX, RADIUS_PANEL, BOLD_FOCUS, ACTIVE_BORDER, context)
+    fun activeButton(context: Context): Drawable = bevel(context, ICON_BOX, ACTIVE_BORDER)
 
     @JvmStatic
-    fun tanButton(context: Context): Drawable = pressState(
-        roundedBox(BUTTON_FILL, RADIUS_ROW, 0f, BUTTON_FILL, context),
-        roundedBox(BUTTON_FILL_PRESS, RADIUS_ROW, 0f, BUTTON_FILL_PRESS, context)
-    )
+    fun tanButton(context: Context): Drawable = pressState(bevel(context, BUTTON_FILL), bevel(context, BUTTON_FILL_PRESS))
 
     @JvmStatic
     fun tanButtonActive(context: Context): Drawable {
@@ -406,8 +401,8 @@ object Theme {
     @JvmStatic
     fun createSmallButton(context: Context, insetVertDp: Float): Drawable {
         val drawable = pressState(
-            roundedBox(BUTTON_FILL, RADIUS_PANEL, 1f, BUTTON_BORDER, context),
-            roundedBox(BUTTON_FILL_PRESS, RADIUS_PANEL, 1f, BUTTON_BORDER, context)
+            bevel(context, BUTTON_FILL),
+            bevel(context, BUTTON_FILL_PRESS)
         )
         if (insetVertDp <= 0f) {
             return drawable
@@ -417,16 +412,10 @@ object Theme {
     }
 
     @JvmStatic
-    fun pressButton(context: Context): Drawable = pressState(
-        button(context),
-        roundedBox(TRACK, RADIUS_PANEL, BOLD_CONTROL, BUTTON_BORDER, context)
-    )
+    fun pressButton(context: Context): Drawable = pressState(button(context), bevel(context, TRACK))
 
     @JvmStatic
-    fun rowPress(context: Context): Drawable = pressState(
-        roundedBox(ROW, RADIUS_ROW, 0f, ROW, context),
-        roundedBox(ROW_PRESS, RADIUS_ROW, 0f, ROW_PRESS, context)
-    )
+    fun rowPress(context: Context): Drawable = pressState(bevel(context, ROW), bevel(context, ROW_PRESS))
 
     @JvmStatic
     fun scrollbarStyle(context: Context, scrollView: ScrollView) {
@@ -444,17 +433,7 @@ object Theme {
         roundedBox(color, RADIUS_PANEL, 0f, color, context)
 
     @JvmStatic
-    fun seekbarProgress(context: Context): Drawable {
-        val track = roundedBox(TAN, 1f, 0f, TAN, context)
-        val content = roundedBox(TRACK, 1f, 0f, TRACK, context)
-        val clip = ClipDrawable(content, Gravity.LEFT, ClipDrawable.HORIZONTAL)
-
-        val layers = LayerDrawable(arrayOf<Drawable>(track, clip))
-        val inset = dp(context, SLIDER_INSET_DP).toInt()
-        layers.setLayerInset(0, 0, inset, 0, inset)
-        layers.setLayerInset(1, 0, inset, 0, inset)
-        return layers
-    }
+    fun seekbarProgress(context: Context): Drawable = SegmentBar(context)
 
     @JvmStatic
     fun seekbarThumb(context: Context): Drawable {
@@ -488,7 +467,8 @@ object Theme {
         }
 
         val checked = LayerDrawable(
-            arrayOf<Drawable>(shape(SWITCH_ON_TRACK, sizeDp, 3f), shape(TRACK, markDp, 0f))
+            arrayOf<Drawable>(if (kind == GradientDrawable.OVAL) shape(SWITCH_ON_TRACK, sizeDp, 3f) else shape(ICON_BOX, sizeDp, 2f),
+                if (kind == GradientDrawable.OVAL) shape(TRACK, markDp, 0f) else CrossMark(context))
         )
         val inset = dp(context, (sizeDp - markDp) / 2f).toInt()
         checked.setLayerInset(1, inset, inset, inset, inset)
@@ -498,6 +478,84 @@ object Theme {
             addState(IntArray(0), shape(ROW, sizeDp, 3f))
             setEnterFadeDuration(CHECK_FADE_MS)
             setExitFadeDuration(CHECK_FADE_MS)
+        }
+    }
+
+    @JvmStatic
+    fun closeButton(context: Context): Drawable = pressState(
+        bevel(context, 0xFFD7331C.toInt()), bevel(context, 0xFF9E2211.toInt())
+    )
+
+    @JvmStatic
+    fun iconFrame(context: Context): Drawable = bevel(context, ICON_BOX, ACTIVE_BORDER)
+
+    @JvmStatic
+    fun choice(context: Context): Drawable {
+        val state = StateListDrawable()
+        state.addState(intArrayOf(android.R.attr.state_checked), bevel(context, ICON_BOX, ACTIVE_BORDER))
+        state.addState(intArrayOf(android.R.attr.state_pressed), bevel(context, ROW_PRESS))
+        state.addState(IntArray(0), bevel(context, SWITCH_OFF_TRACK))
+        val gap = dp(context, 2f).toInt()
+        return InsetDrawable(state, gap, gap, gap, gap)
+    }
+
+    private fun outlineText(v: TextView) =
+        v.setShadowLayer(dp(v.context, 1f), 0f, dp(v.context, 1.5f), OUTLINE)
+
+    private fun bevel(context: Context, face: Int, line: Int = OUTLINE): Drawable {
+        val edge = roundedBox(mix(face, OUTLINE, 0.45f), RADIUS_PANEL, 1.5f, line, context)
+        val top = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(mix(face, -1, 0.2f), face)
+        )
+        top.cornerRadius = dp(context, RADIUS_PANEL - 2f)
+        val i = dp(context, 2f).toInt()
+        return LayerDrawable(arrayOf<Drawable>(edge, top)).apply {
+            setLayerInset(1, i, i, i, i * 2)
+        }
+    }
+
+    private abstract class Flat : Drawable() {
+        protected val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+        @Suppress("OVERRIDE_DEPRECATION")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    /** Slider bersegmen kuning; level 0..10000 diisi oleh SeekBar. */
+    private class SegmentBar(private val context: Context) : Flat() {
+        override fun onLevelChange(level: Int): Boolean {
+            invalidateSelf()
+            return true
+        }
+
+        override fun draw(canvas: Canvas) {
+            val gap = dp(context, 3f)
+            val w = (bounds.width() - gap * 9) / 10f
+            val h = dp(context, 8f)
+            val r = dp(context, 3f)
+            val filled = Math.ceil(level / 1000.0).toInt()
+            for (n in 0 until 10) {
+                val x = bounds.left + n * (w + gap)
+                paint.color = if (n < filled) ACTIVE_BORDER else TRACK
+                canvas.drawRoundRect(x, bounds.exactCenterY() - h, x + w,
+                    bounds.exactCenterY() + h, r, r, paint)
+            }
+        }
+    }
+
+    private class CrossMark(private val context: Context) : Flat() {
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val p = b.width() * 0.1f
+            paint.strokeCap = Paint.Cap.ROUND
+            for ((color, width) in listOf(0xFFB3200E.toInt() to 6f, ACTIVE_BORDER to 3.5f)) {
+                paint.color = color
+                paint.strokeWidth = dp(context, width)
+                canvas.drawLine(b.left + p, b.top + p, b.right - p, b.bottom - p, paint)
+                canvas.drawLine(b.right - p, b.top + p, b.left + p, b.bottom - p, paint)
+            }
         }
     }
 

@@ -49,10 +49,12 @@ jobjectArray featureList(JNIEnv *env) {
       "CollapseAdd_107_InputValue_2147483647_Set decals",
       "CollapseAdd_110_InputValue_2147483647_Set powerup",
       "CollapseAdd_111_Toggle_True_Matikan iklan",
+      "CollapseAdd_113_Toggle_Ganti semua chest termewah",
 
       "Collapse_Progres",
       "CollapseAdd_108_InputValue_2147483647_Set XP",
       "CollapseAdd_109_InputValue_20_Set level",
+      "CollapseAdd_112_InputValue_9999_Max level powerup",
   };
   return copyList(env, features,
                   static_cast<int>(sizeof(features) / sizeof(features[0])));

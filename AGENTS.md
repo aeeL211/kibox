@@ -31,6 +31,8 @@ change ready. Vendored `third_party/` code keeps its upstream style.
 ### Absolute rules
 
 - Start working with `edit` as soon as the information is sufficient; do not read the whole repo or write long analyses unless asked.
+- Every mod update must bump the mod's `versionCode` and `versionName` in `tools/package_mods.py` (and its packaging test). Never publish changed mod files under an unchanged version.
+- Do not re-verify completed subagent findings; implement from their report unless a required detail is missing.
 - Build the smallest targeted solution: no unrequested abstractions, refactors, or extra features.
 - When a small detail is unclear, pick the simplest assumption and proceed.
 - After editing, run only one relevant verification command and report the result briefly.

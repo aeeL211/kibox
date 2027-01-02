@@ -29,7 +29,7 @@ object PixelArt {
         }
         var bitmap = cache[pattern]
         if (bitmap == null) {
-            bitmap = create(pattern, Theme.ICON_LIGHT, Theme.ICON_MID, Theme.ICON_DARK)
+            bitmap = create(pattern, 0xFFFFE94D.toInt(), Theme.SWITCH_ON_TRACK, 0xFFD7331C.toInt())
             if (bitmap != null) {
                 cache[pattern] = bitmap
             }
@@ -67,16 +67,58 @@ object PixelArt {
             }
         }
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        var big = pixels
+        var w = width
+        var h = height
+        repeat(2) {
+            big = scale2x(big, w, h)
+            w *= 2
+            h *= 2
+        }
+        val base = big.copyOf()
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (base[y * w + x] != 0) continue
+                val near = (-2..2).any { dy ->
+                    (-2..2).any { dx ->
+                        y + dy in 0 until h && x + dx in 0 until w && base[(y + dy) * w + x + dx] != 0
+                    }
+                }
+                if (near) big[y * w + x] = Theme.OUTLINE
+            }
+        }
+
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(big, 0, w, 0, 0, w, h)
         return bitmap
+    }
+
+    private fun scale2x(p: IntArray, w: Int, h: Int): IntArray {
+        val out = IntArray(w * h * 4)
+        fun at(x: Int, y: Int) = if (x in 0 until w && y in 0 until h) p[y * w + x] else 0
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val e = at(x, y)
+                val up = at(x, y - 1)
+                val left = at(x - 1, y)
+                val right = at(x + 1, y)
+                val down = at(x, y + 1)
+                val edge = up != down && left != right
+                val o = y * w * 4 + x * 2
+                out[o] = if (edge && left == up) left else e
+                out[o + 1] = if (edge && up == right) right else e
+                out[o + w * 2] = if (edge && left == down) left else e
+                out[o + w * 2 + 1] = if (edge && down == right) right else e
+            }
+        }
+        return out
     }
 
     @JvmStatic
     fun crispPaint(): Paint {
         val paint = Paint()
-        paint.isAntiAlias = false
-        paint.isFilterBitmap = false
+        paint.isAntiAlias = true
+        paint.isFilterBitmap = true
         paint.isDither = false
         return paint
     }
@@ -100,8 +142,8 @@ object PixelArt {
         if (bitmap == null) {
             return
         }
-        val w = bitmap.width * cell
-        val h = bitmap.height * cell
+        val w = bitmap.width * cell / 4
+        val h = bitmap.height * cell / 4
         val left = Math.round((width - w) / 2f)
         val top = Math.round((height - h) / 2f)
         target.set(left, top, left + w, top + h)

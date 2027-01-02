@@ -20,6 +20,8 @@ struct Features {
   std::atomic<int32_t> xp{-1};
   std::atomic<int32_t> level{-1};
   std::atomic<int32_t> powerUpItems{-1};
+  std::atomic<int32_t> maxPowerUpLevel{-1};
+  std::atomic<bool> richestChest{false};
 };
 
 Features& features();

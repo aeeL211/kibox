@@ -42,6 +42,7 @@ class MenuBackend(context: Context) {
         FeaturePreferences.saveBoolean(entry.number, enabled)
         if (entry.number == FeatureIds.SAVE_PREFERENCES && !enabled) {
             preferences.clearFeatures()
+            FeaturePreferences.resetNative()
         }
     }
 

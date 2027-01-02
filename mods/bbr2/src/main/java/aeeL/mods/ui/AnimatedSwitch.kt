@@ -228,37 +228,30 @@ class AnimatedSwitch(context: Context) : CompoundButton(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val width = width.toFloat()
-        val height = height.toFloat()
-        val pillWidth = Math.min(width, pillWidthPx)
-        val pillHeight = pillHeightPx
-        val line = linePx
-
-        val left = (width - pillWidth) / 2f
-        val top = (height - pillHeight) / 2f
-        val radius = pillHeight / 2f
-
-        val f = Math.max(0f, Math.min(1f, position))
-        val trackColor = Theme.mix(Theme.SWITCH_OFF_TRACK, Theme.SWITCH_ON_TRACK, f)
-        val knobColor = Theme.mix(Theme.SWITCH_OFF_KNOB, Theme.SWITCH_ON_KNOB, f)
-
+        val f = position.coerceIn(0f, 1f)
+        val half = pillHeightPx * (0.72f - 0.06f * press)
+        val cx = width / 2f
+        val cy = height / 2f
+        fun box(grow: Float, color: Int) {
+            rect.set(cx - half - grow, cy - half - grow, cx + half + grow, cy + half + grow)
+            paint.color = color
+            canvas.drawRoundRect(rect, linePx * 3f, linePx * 3f, paint)
+        }
         paint.style = Paint.Style.FILL
-        paint.color = Theme.STROKE_CONTROL
-        rect.set(left, top, left + pillWidth, top + pillHeight)
-        canvas.drawRoundRect(rect, radius, radius, paint)
-
-        paint.color = trackColor
-        rect.set(left + line, top + line, left + pillWidth - line, top + pillHeight - line)
-        val radiusInside = radius - line
-        canvas.drawRoundRect(rect, radiusInside, radiusInside, paint)
-
-        val diameter = pillHeight - 2f * line
-        val stretch = stretchPx * press
-        val travel = pillWidth - 2f * line - diameter
-        val knobLeft = left + line + travel * position - stretch * position
-        rect.set(knobLeft, top + line, knobLeft + diameter + stretch, top + line + diameter)
-
-        paint.color = knobColor
-        canvas.drawRoundRect(rect, diameter / 2f, diameter / 2f, paint)
+        box(linePx * 2f, Theme.OUTLINE)
+        box(linePx, Theme.STROKE_CONTROL)
+        box(-linePx / 2f, Theme.mix(Theme.SWITCH_OFF_TRACK, Theme.ICON_BOX, f))
+        if (f > 0f) {
+            val k = half * 0.52f * f
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            for (inner in 0..1) {
+                paint.color = if (inner == 0) 0xFFB3200E.toInt() else Theme.ACTIVE_BORDER
+                paint.strokeWidth = half * (if (inner == 0) 0.46f else 0.28f)
+                canvas.drawLine(cx - k, cy - k, cx + k, cy + k, paint)
+                canvas.drawLine(cx + k, cy - k, cx - k, cy + k, paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
     }
 }

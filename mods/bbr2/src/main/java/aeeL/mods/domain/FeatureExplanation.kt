@@ -29,12 +29,12 @@ object FeatureExplanation {
                 "riwayat pembelian di server dan mati secara bawaan."
 
         105 ->
-            "Mengisi koin ke nilai yang diisi. Pakai jumlah wajar, lalu matikan sakelar agar " +
-                "saldo tidak ditimpa terus; mati secara bawaan."
+            "Mengisi koin ke nilai yang diisi; koin yang didapat sesudahnya ikut ditambahkan. " +
+                "Mati secara bawaan."
 
         106 ->
-            "Mengisi permata ke nilai yang diisi. Pakai jumlah wajar, lalu matikan sakelar " +
-                "agar saldo tidak ditimpa terus; mati secara bawaan."
+            "Mengisi permata ke nilai yang diisi; permata yang didapat sesudahnya ikut " +
+                "ditambahkan. Mati secara bawaan."
 
         107 ->
             "Mengisi semua decal tersembunyi ke jumlah yang diisi dan menambah saldo decal. " +
@@ -58,6 +58,16 @@ object FeatureExplanation {
         111 ->
             "Menonaktifkan iklan interstitial dan rewarded di perangkat ini. Saat iklan " +
                 "dimatikan, hadiah iklan dianggap tidak tersedia; aktif secara bawaan."
+
+        112 ->
+            "Menaikkan level semua power-up ke nilai yang diisi tanpa menurunkan yang sudah " +
+                "lebih tinggi. Matikan sakelar agar level tidak ditimpa terus; mati secara " +
+                "bawaan."
+
+        113 ->
+            "Semua toolbox yang baru dibuka berisi hadiah Star Toolbox level maksimum. Isi " +
+                "slot yang sudah diundi sebelum fitur dinyalakan tidak berubah; mati secara " +
+                "bawaan."
 
         -1 -> "Simpan nilai fitur ke preferensi."
 

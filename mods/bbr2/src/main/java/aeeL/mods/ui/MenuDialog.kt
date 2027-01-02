@@ -272,8 +272,27 @@ class MenuDialog(private val context: Context) {
         header.ellipsize = TextUtils.TruncateAt.END
         header.minHeight = dp(Theme.TARGET_DP)
         header.setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
-        header.background = Theme.header(context)
-        root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val headerBar = android.widget.FrameLayout(context)
+        headerBar.background = Theme.header(context)
+        headerBar.addView(header, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (negativeAction != null || closeOnOutsideTap) {
+            header.setPadding(dp(46f), dp(8f), dp(46f), dp(8f))
+            val cross = Theme.createText(context, "X", Theme.SECTION_SP, Theme.TITLE_TEXT)
+            cross.gravity = Gravity.CENTER
+            cross.background = Theme.closeButton(context)
+            cross.contentDescription = "Tutup"
+            cross.setOnClickListener(object : View.OnClickListener {
+                override fun onClick(view: View) {
+                    dialog.dismiss()
+                }
+            })
+            val spot = android.widget.FrameLayout.LayoutParams(
+                dp(34f), dp(34f), Gravity.END or Gravity.CENTER_VERTICAL
+            )
+            spot.rightMargin = dp(6f)
+            headerBar.addView(cross, spot)
+        }
+        root.addView(headerBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val topEdge = Theme.WavyEdge(context, Theme.HEADER, true)
         topEdge.background = Theme.body(context)
@@ -282,6 +301,7 @@ class MenuDialog(private val context: Context) {
         val body = LinearLayout(context)
         body.orientation = LinearLayout.VERTICAL
         body.setPadding(dp(14f), dp(8f), dp(14f), dp(12f))
+        body.background = Theme.badge(context, Theme.ROW)
         if (message != null && message.isNotEmpty()) {
             val text = Theme.createText(context, message, TEXT_MESSAGE_SP, Theme.TEXT)
             text.setLineSpacing(dp(2f).toFloat(), 1f)
@@ -294,6 +314,7 @@ class MenuDialog(private val context: Context) {
         val scroll = MaxHeightScrollView(context)
         scroll.background = Theme.body(context)
         Theme.scrollbarStyle(context, scroll)
+        scroll.setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
         scroll.addView(body, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -311,6 +332,14 @@ class MenuDialog(private val context: Context) {
         root.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         Theme.applyFont(root)
+        if (Transition.active(context)) {
+            root.scaleX = 0.8f
+            root.scaleY = 0.8f
+            root.post(Runnable {
+                root.animate().scaleX(1f).scaleY(1f).setDuration(220L)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+            })
+        }
 
         val widthSpec = View.MeasureSpec.makeMeasureSpec(
             width - 2 * dp(Theme.FRAME_SIDE_DP),

@@ -39,15 +39,23 @@ void applyFeatureChange(jint number, jboolean active, jint value) {
       break;
     case feature_number::kSetXp:
       switchFlag.xp.store(target);
+      if (target > 0) switchFlag.level.store(-1);
       break;
     case feature_number::kSetLevel:
       switchFlag.level.store(target > kMaxLevel ? kMaxLevel : target);
+      if (target > 0) switchFlag.xp.store(-1);
       break;
     case feature_number::kSetPowerUp:
       switchFlag.powerUpItems.store(target);
       break;
+    case feature_number::kMaxPowerUpLevel:
+      switchFlag.maxPowerUpLevel.store(target > 9999 ? 9999 : target);
+      break;
+    case feature_number::kRichestChest:
+      switchFlag.richestChest = active;
+      break;
     default:
       break;
   }
-  syncBbr2Features(number);
+  syncBbr2Features(number, target);
 }

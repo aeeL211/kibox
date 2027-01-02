@@ -35,6 +35,7 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -73,6 +74,12 @@ class Menu(private val context: Context) {
     }
 
     private val backend = MenuBackend(context)
+    private val closeGlyph = Array(16) { y ->
+        String(CharArray(16) { x ->
+            val onCross = Math.abs(x - y) <= 1 || Math.abs(x + y - 15) <= 1
+            if (x in 3..12 && y in 3..12 && onCross) '1' else '.'
+        })
+    }
     private lateinit var floatingIcon: FloatingIcon
 
     private lateinit var rootContainer: RelativeLayout
@@ -83,7 +90,7 @@ class Menu(private val context: Context) {
     private lateinit var sectionContainer: LinearLayout
     private lateinit var bodyHost: FrameLayout
 
-    private lateinit var railHost: ScrollView
+    private lateinit var railHost: HorizontalScrollView
     private lateinit var rail: CategoryRail
     private val pages = ArrayList<LinearLayout>()
     private val pageScroll = SparseIntArray()
@@ -264,7 +271,10 @@ class Menu(private val context: Context) {
         title.setSingleLine(true)
         title.ellipsize = TextUtils.TruncateAt.END
         title.setPadding(dp(8f), 0, dp(4f), 0)
-        header.addView(title, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        title.background = Theme.badge(context, Theme.OUTLINE)
+        header.addView(title, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
+            setMargins(dp(4f), dp(7f), dp(4f), dp(7f))
+        })
 
         val subTitle = Theme.createText(context, "", Theme.DESC_SP, Theme.STRIP_TEXT)
 
@@ -283,19 +293,17 @@ class Menu(private val context: Context) {
                 Toast.makeText(rail.context, rail.nameAt(index), Toast.LENGTH_SHORT).show()
             }
         })
-        railHost = ScrollView(context)
+        railHost = HorizontalScrollView(context)
         railHost.setBackgroundColor(Theme.HEADER)
-        railHost.isVerticalScrollBarEnabled = false
+        railHost.isHorizontalScrollBarEnabled = false
         railHost.overScrollMode = View.OVER_SCROLL_NEVER
-        railHost.isVerticalFadingEdgeEnabled = true
+        railHost.isHorizontalFadingEdgeEnabled = true
         railHost.setFadingEdgeLength(dp(10f))
         railHost.addView(
             rail,
-            FrameLayout.LayoutParams(dp(CategoryRail.WIDTH_DP.toFloat()), WRAP_CONTENT)
+            FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
         )
         railHost.visibility = View.GONE
-        val bodyRow = LinearLayout(context)
-        bodyRow.orientation = LinearLayout.HORIZONTAL
         scrollView.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         scrollView.overScrollMode = View.OVER_SCROLL_NEVER
         scrollView.isVerticalFadingEdgeEnabled = true
@@ -314,7 +322,7 @@ class Menu(private val context: Context) {
         settingsScroll.visibility = View.GONE
         settingsScroll.addView(settingsContainer)
 
-        val trailBtn = HeaderButton(context, IconPattern.KECILKAN)
+        val trailBtn = HeaderButton(context, closeGlyph)
         val settingBtn = HeaderButton(
             context,
             IconPattern.PENGATURAN,
@@ -347,7 +355,7 @@ class Menu(private val context: Context) {
                     if (toSettings) -90f else 90f
                 )
                 trailBtn.morph(
-                    if (toSettings) IconPattern.SEMBUNYI else IconPattern.KECILKAN,
+                    if (toSettings) IconPattern.SEMBUNYI else closeGlyph,
                     if (toSettings) 90f else -90f
                 )
                 trailBtn.contentDescription =
@@ -356,6 +364,7 @@ class Menu(private val context: Context) {
             }
         })
 
+        trailBtn.background = Theme.closeButton(context)
         trailBtn.contentDescription = "Kecilkan menu"
         trailBtn.setOnClickListener(object : View.OnClickListener {
             override fun onClick(view: View) {
@@ -391,23 +400,16 @@ class Menu(private val context: Context) {
         rootContainer.addView(floatingIcon.container)
         rootContainer.addView(expandedPanel)
         panelFrame.addView(header)
-        val zigTop = Theme.WavyEdge(context, Theme.HEADER, true)
-        zigTop.background = Theme.body(context)
-        val bodyColumn = LinearLayout(context)
-        bodyColumn.orientation = LinearLayout.VERTICAL
-        bodyColumn.addView(zigTop, LinearLayout.LayoutParams(MATCH_PARENT, dp(5f)))
         scrollView.addView(featureContainer)
         bodyHost.addView(scrollView)
         bodyHost.addView(settingsScroll)
-        bodyRow.addView(
-            railHost,
-            LinearLayout.LayoutParams(dp(CategoryRail.WIDTH_DP.toFloat()), MATCH_PARENT)
-        )
-        bodyColumn.addView(bodyHost)
-        bodyRow.addView(bodyColumn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         panelFrame.addView(
-            bodyRow,
-            LinearLayout.LayoutParams(MATCH_PARENT, dp((MENU_HEIGHT_DP + 5).toFloat()))
+            railHost,
+            LinearLayout.LayoutParams(MATCH_PARENT, dp(CategoryRail.HEIGHT_DP))
+        )
+        panelFrame.addView(
+            bodyHost,
+            LinearLayout.LayoutParams(MATCH_PARENT, dp((MENU_HEIGHT_DP - 40).toFloat()))
         )
         expandedPanel.addView(panelFrame, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -914,67 +916,42 @@ class Menu(private val context: Context) {
         val featureNumber = entry.number
         val featureName = entry.name
         val lists = ArrayList(entry.values)
+        var index = backend.spinnerValue(entry)
+        if (index < 0 || index >= lists.size) index = 0
 
-        val spinner = Spinner(context, Spinner.MODE_DROPDOWN)
-        val aa = object : ArrayAdapter<String>(
-            context,
-            android.R.layout.simple_spinner_item,
-            lists
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = super.getView(position, convertView, parent) as TextView
-                Theme.applyFont(view)
-                view.setTextColor(Theme.TEXT)
-                view.setTextSize(Theme.ROW_SP)
-                return view
-            }
-
-            override fun getDropDownView(
-                position: Int,
-                convertView: View?,
-                parent: ViewGroup
-            ): View {
-                val view = super.getDropDownView(position, convertView, parent) as TextView
-                Theme.applyFont(view)
-                view.setBackgroundColor(Theme.BODY)
-                view.setTextColor(Theme.TEXT)
-                view.setTextSize(Theme.ROW_SP)
-                view.setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
-                return view
-            }
+        val value = Theme.createText(context, "", Theme.ROW_SP, Theme.TEXT)
+        value.gravity = Gravity.CENTER
+        fun refresh() {
+            value.text = if (lists.isEmpty()) "" else lists[index]
         }
-        aa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinner.adapter = aa
-        val selected = backend.spinnerValue(entry)
-        spinner.setSelection(if (selected >= 0 && selected < lists.size) selected else 0)
-        spinner.background?.setColorFilter(Theme.TEXT, PorterDuff.Mode.SRC_ATOP)
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(
-                parentView: AdapterView<*>?,
-                selectedItemView: View?,
-                position: Int,
-                id: Long
-            ) {
-                backend.saveSpinner(entry, position)
-                val child = parentView!!.getChildAt(0)
-                if (child is TextView) {
-                    child.setTextColor(Theme.TEXT)
+        refresh()
+        if (lists.isNotEmpty()) backend.saveSpinner(entry, index)
+
+        fun arrow(glyph: String, step: Int, description: String): TextView {
+            val button = Theme.createText(context, glyph, Theme.SECTION_SP, Theme.ACTIVE_BORDER)
+            button.gravity = Gravity.CENTER
+            button.background = Theme.tanButton(context)
+            button.contentDescription = description
+            button.setOnClickListener(object : View.OnClickListener {
+                override fun onClick(view: View) {
+                    if (lists.isEmpty()) return
+                    index = (index + step + lists.size) % lists.size
+                    refresh()
+                    backend.saveSpinner(entry, index)
                 }
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {
-            }
+            })
+            Press.attach(button)
+            return button
         }
-        val row = createRow(IconPattern.iconFor(featureNumber, featureName), spinner, null)
-        row.setOnClickListener(object : View.OnClickListener {
-            override fun onClick(view: View) {
-                spinner.performClick()
-            }
-        })
-        Press.attach(row)
-        Press.attach(spinner, row)
+
+        val picker = LinearLayout(context)
+        picker.gravity = Gravity.CENTER_VERTICAL
+        picker.addView(arrow("\u25C0\uFE0E", -1, "Sebelumnya"), LinearLayout.LayoutParams(dp(40f), dp(40f)))
+        picker.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        picker.addView(arrow("\u25B6\uFE0E", 1, "Berikutnya"), LinearLayout.LayoutParams(dp(40f), dp(40f)))
+
+        val row = createRow(IconPattern.iconFor(featureNumber, featureName), picker, null)
         installExplanation(row, featureNumber, featureName)
-        installExplanation(spinner, featureNumber, featureName)
         layout.addView(row)
     }
 
@@ -1219,6 +1196,10 @@ class Menu(private val context: Context) {
             })
             Press.attach(choiceButton)
             installExplanation(choiceButton, featureNumber, featureName)
+            choiceButton.setButtonDrawable(null)
+            choiceButton.background = Theme.choice(context)
+            choiceButton.gravity = Gravity.CENTER
+            choiceButton.setPadding(dp(14f), dp(8f), dp(14f), dp(10f))
             radioGroup.addView(choiceButton, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
 
@@ -1278,7 +1259,7 @@ class Menu(private val context: Context) {
 
         val content = LinearLayout(context)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(0, dp(4f), 0, dp(2f))
+        content.setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
         content.background = Theme.sectionBody(context)
         sectionContainer = content
 
@@ -1339,7 +1320,8 @@ class Menu(private val context: Context) {
         )
         textView.gravity = Gravity.CENTER
         textView.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-        row.addView(textView)
+        textView.gravity = Gravity.CENTER
+        row.addView(textView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         layout.addView(row)
     }
 
@@ -1352,7 +1334,7 @@ class Menu(private val context: Context) {
     private fun addRichText(layout: LinearLayout, text: String) {
         val textView = Theme.createText(context, Html.fromHtml(text), Theme.DESC_SP, Theme.TEXT)
         textView.movementMethod = LinkMovementMethod.getInstance()
-        textView.setLinkTextColor(Theme.ICON_BOX)
+        textView.setLinkTextColor(Theme.ACTIVE_BORDER)
         textView.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
         layout.addView(textView)
     }

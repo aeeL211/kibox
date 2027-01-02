@@ -1,5 +1,6 @@
 package aeeL.mods.data
 
+import aeeL.mods.domain.FeatureIds
 import aeeL.mods.natives.change
 import android.content.Context
 import android.content.SharedPreferences
@@ -29,6 +30,10 @@ class FeaturePreferences private constructor(context: Context?) {
 
     fun writeInt(key: Int, value: Int) {
         store.edit().putInt(key.toString(), value).apply()
+    }
+
+    fun removeInt(key: Int) {
+        store.edit().remove(key.toString()).apply()
     }
 
     fun writeInt(key: String, value: Int) {
@@ -125,6 +130,11 @@ class FeaturePreferences private constructor(context: Context?) {
         fun saveInt(featureNumber: Int, value: Int) {
             if (saveEnabled || featureNumber < 0) {
                 with(appContext).writeInt(featureNumber, value)
+                if (value > 0 && featureNumber == FeatureIds.SET_XP) {
+                    with(appContext).removeInt(FeatureIds.SET_LEVEL)
+                } else if (value > 0 && featureNumber == FeatureIds.SET_LEVEL) {
+                    with(appContext).removeInt(FeatureIds.SET_XP)
+                }
             }
             change(featureNumber, value, false)
         }
@@ -165,6 +175,9 @@ class FeaturePreferences private constructor(context: Context?) {
                 change(featureNumber, value, false)
                 return value
             }
+            if (featureNumber >= 0) {
+                change(featureNumber, 0, false)
+            }
             return 0
         }
 
@@ -174,6 +187,9 @@ class FeaturePreferences private constructor(context: Context?) {
                 val longValue = with(appContext).readLong(featureNumber.toString())
                 change(featureNumber, 0, false)
                 return longValue
+            }
+            if (featureNumber >= 0) {
+                change(featureNumber, 0, false)
             }
             return 0L
         }
@@ -200,7 +216,33 @@ class FeaturePreferences private constructor(context: Context?) {
                 change(featureNumber, 0, false)
                 return text
             }
+            if (featureNumber >= 0) {
+                change(featureNumber, 0, false)
+            }
             return ""
+        }
+
+        /** Clears native feature state back to the row defaults without persisting. */
+        @JvmStatic
+        fun resetNative() {
+            for (id in intArrayOf(
+                FeatureIds.UNLOCK_DRIVERS,
+                FeatureIds.UNLOCK_CARS,
+                FeatureIds.UNLOCK_DRIVER_SKINS,
+                FeatureIds.UNLOCK_CAR_SKINS,
+                FeatureIds.FREE_IAP,
+                FeatureIds.SET_COINS,
+                FeatureIds.SET_GEMS,
+                FeatureIds.SET_DECALS,
+                FeatureIds.SET_XP,
+                FeatureIds.SET_LEVEL,
+                FeatureIds.SET_POWERUP,
+                FeatureIds.MAX_LEVEL_POWERUP,
+                FeatureIds.RICHEST_CHEST
+            )) {
+                change(id, 0, false)
+            }
+            change(FeatureIds.DISABLE_ADS, 0, true)
         }
 
         /** True when this feature has a stored value. Display settings persist even

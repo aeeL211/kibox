@@ -18,6 +18,8 @@ constexpr jint kSetXp = 108;
 constexpr jint kSetLevel = 109;
 constexpr jint kSetPowerUp = 110;
 constexpr jint kDisableAds = 111;
+constexpr jint kMaxPowerUpLevel = 112;
+constexpr jint kRichestChest = 113;
 }  // namespace feature_number
 
 // Writes one change from the menu into the atomic state. Unknown numbers are

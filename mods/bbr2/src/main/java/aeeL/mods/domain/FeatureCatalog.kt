@@ -56,6 +56,8 @@ object FeatureIds {
     const val SET_LEVEL = 109
     const val SET_POWERUP = 110
     const val DISABLE_ADS = 111
+    const val MAX_LEVEL_POWERUP = 112
+    const val RICHEST_CHEST = 113
 
     /** The default written for the icon opacity slider, in percent. */
     const val DEFAULT_ICON_OPACITY = 100

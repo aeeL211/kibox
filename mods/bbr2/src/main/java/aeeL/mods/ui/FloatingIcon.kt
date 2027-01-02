@@ -102,6 +102,8 @@ internal class FloatingIcon(
             icon.layoutParams = params
         }
         container.alpha = iconAlpha
+        container.background = Theme.iconFrame(context)
+        container.setPadding(dp(4f), dp(4f), dp(4f), dp(6f))
 
         var source: String? = iconSource.trim()
         if (source.isNullOrEmpty()) {

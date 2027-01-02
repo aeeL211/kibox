@@ -64,6 +64,7 @@ For build 506 the useful layout anchors are: `.text` at `0x485000` (size
 | `kAdsPreload` | `0x7c5278` | `0xd10183ff`, `0xa9027bfd` | void, args `(self, kind, id)` | Native bridge for Java `preloadInterstitialAd` (kind 0) / `preloadRewardedAd` (kind 1) |
 | `kAdsShow` | `0x7c5460` | `0xd101c3ff`, `0xa9037bfd` | void, args `(self, kind, id)` | Native bridge for Java `showInterstitialAd` (kind 0) / `showRewardedAd` (kind 1) |
 | `kPublishStats` | `0x7c623c` | `0xfc1b0fe8`, `0xa9017bfd` | void, args `(x0, x1, x2)` | Publishes profile stats to the HUD/script layer |
+| `kGenerateToolboxRewards` | `0x79f7d8` | `0xd10503ff`, `0x6d0d23e9` | void, args `(name, level, outArray)` | Rolls toolbox/chest contents |
 
 Feature behavior:
 
@@ -72,38 +73,48 @@ Feature behavior:
   canonical `*[bias + 0xe84ff0]`, with `*[0xe84fe8] + 1032` only as a fallback.
   Other save slots in the profile list are never modified.
 - Profile and global stat getters call the real getter, then override the
-  returned `ScriptValue` when a stat feature is on. They do not write to the
-  profile dictionary; canonical fields and existing numeric alias keys are
+  returned `ScriptValue` only for `"Decals"`. Coin and gem getters read the
+  native ledger directly; canonical fields and existing numeric alias keys are
   written only from the game-thread hooks (`applyProfile`).
 - Numeric features stay active while their stored value is greater than zero.
   The publish hook re-applies unlock ownership and active numeric stats on
-  every publish tick before running the original publisher, so the HUD and
-  save data see the canonical values. Entering `0` stores `-1` (override off)
-  without rewriting the game's remaining value.
+  every publish tick before running the original publisher. Coin and gem
+  ledgers are the exception: they are rewritten once per changed target on a
+  queued menu change, so later purchases or earnings are never overwritten.
+  Entering `0` stores `-1` (override off) without rewriting the game's
+  remaining value.
 - `startPurchase` grants the purchase locally and skips the Java Play Billing
   call when `freeIap` is on and the record has a non-empty item name and
   product id; otherwise it forwards to the original. `verifyPurchase` remains
   installed as a fallback for billing results that still reach verification.
 - Unlock toggles patch the real ownership flags of driver/vehicle/skin records
-  and insert the names of eligible colors/decals into the owned-items map on
-  the game thread. The game's `UnlockAll` byte (`ctx + 264`) is no longer
+  on the game thread. The game's `UnlockAll` byte (`ctx + 264`) is no longer
   written. The mask restores the previous patch before applying a changed
   toggle mask. Vehicle unlock sets `item[57]` on every vehicle, including
   gated Hot Wheels cars; the other unlocks still respect their gate/default
   flags. The driver/vehicle query hooks and skin hooks remain as visual
   fallbacks when their toggle is on.
-- Feature `107` also tops up every hidden decal (`item[97] == 1` in
-  `*[0xe85548] + 0x310..0x318`) to the entered quantity through
-  `0x6c1428`/`0x6c120c` on the main context, adding only a positive delta so
-  existing quantities are never reduced or erased.
+- Feature `107` tops up every vehicle modification item in the eight item
+  lists of `*[0xe85548]` (`0x2b0` colors, `0x310` decals, `0x340` wheels,
+  `0x370` wheel parts, `0x3a0`, `0x3d0` attachments, `0x400` horns, `0x430`)
+  to the entered quantity through `0x6c1428`/`0x6c120c` on the main context,
+  adding only a positive delta so existing quantities are never reduced or
+  erased. While the feature is on it also inserts eligible decals
+  (`item[98] == 1` in `0x310`) into the owned-items map `deco+0x558` via
+  `0x6db9b0`; turning it off erases the inserted names.
+- Feature `112` raises each power-up level (`node+0x58`) to the entered value
+  (one to 9999) when the current level is lower, leaving higher levels alone.
+- Feature `113` forces `0x79f7d8` to generate `"Star"` toolbox contents at
+  `0x7fffffff` level, which the game clamps to the Star Toolbox maximum level.
+  It only affects contents rolled while the feature is on.
 - Ad blocking (`111`) is on by default. While enabled, `areAdsPossible`
   returns false and the preload/show bridges skip Java `VuAdHelper` calls:
   preload reports failure through `0x6b23c8(self, false)`, interstitial show
   completes immediately through `0x6b2450(self, 3)`, and rewarded show reports
   unavailable through `0x6b2450(self, 2)`. When disabled, each proxy forwards
   to the original pointer.
-- Features `100`–`110` are off by default; while a hook's feature is off the
-  proxy simply forwards to the original pointer.
+- Features `100`–`110`, `112` and `113` are off by default; while a hook's
+  feature is off the proxy simply forwards to the original pointer.
 
 ### Feature numbers
 
@@ -111,8 +122,9 @@ Feature behavior:
 in `feature_flags.h`: `100` unlock drivers, `101` unlock cars, `102` unlock
 driver skins, `103` unlock car skins, `104` free IAP, `105` coins, `106` gems,
 `107` decals, `108` XP, `109` level, `110` power-up item count, `111` disable
-ads (default on). A value of `-1` in the numeric fields means "not set by the
-user".
+ads (default on), `112` max power-up level, `113` richest chest (all toolboxes
+roll Star Toolbox contents). A value of `-1` in the numeric fields means "not
+set by the user".
 
 ## Unlock and skin query hooks
 
@@ -221,13 +233,15 @@ Canonical profile fields written by `applyProfile` on the game thread:
 - SC struct at `profile+0x488`: fields `Initial/Earned/Purchased/Spent` at
   `+0x490..0x49c`. PC struct at `profile+0x4a0`: same fields at
   `+0x4a8..0x4b4`. Each `u32` is stored as `decoded ^ mask`, where
-  `mask = *(u32*)(bias + 0xe85528)`. The loader `0x6d4a50` reads only
-  `Earned`/`Purchased`/`Spent`; `Initial` is reset from `ConstantDB` by the
-  profile constructor `0x6d3854`. The mod leaves `Initial` untouched and encodes
-  the difference from it in `Earned` (`value - initial`) or `Spent`
-  (`initial - value`) with the other two buckets zero, so the published total
-  `Initial + Earned + Purchased - Spent` equals the entered value across
-  saves.
+  `mask = *(u32*)(bias + 0xe85528)`. The mod writes `Initial = value` and
+  zeroes `Earned/Purchased/Spent` (`fields[0] = value ^ mask`, the rest
+  `mask`), then clears the global `Game.StandardCurrency` /
+  `Game.PremiumCurrency` `Earned/Purchased/Spent` counters that the HUD sync
+  `0x6f81fc` adds to profile `Initial`. Both layers then equal the entered
+  value, and a later purchase (`0x6ce094` AddPurchased) or earn
+  (`0x6cdfe8`) is added on top instead of producing a negative delta. The
+  rewrite is skipped when the target and active profile are unchanged, so
+  publish ticks never overwrite new balances.
 - XP/level fields at `profile+0x468` and `profile+0x46c` (see below).
 - Power-up item counts at `node+0x5c` for each node in the profile power-up map
   list `profile+0x4c8` (see below).
@@ -250,9 +264,9 @@ Observed stat keys in prebuilt binaries: `"Coins"` (`0x1e4987`, also nested
 (`0x1cd031`), `"StandardCurrency"` (`0x1a45ae`), `"PremiumCurrency"`
 (`0x1eaf66`). `"ITEM_AMOUNT"` (`0x1afde2`) is only a generic UI text
 placeholder in `0x4e153c` (`0x4e19c4`), not power-up storage. There is no plain
-`"Gems"` string anywhere in `libmain.so`; the getter override matches
-`"Gems"`, `"PC"` and `"PremiumCurrency"`, while profile/global writes only
-update existing numeric keys.
+`"Gems"` string anywhere in `libmain.so`; the getter override only matches
+`"Decals"`, while currency reads the native ledger and profile/global writes
+only update existing numeric keys.
 
 ### XP and level fields
 
@@ -294,7 +308,21 @@ nodes are inserted when the profile is created (`0x6d3e5c`–`0x6d3ebc` via
 items (`0x6d7674`) increments it. Serializer `0x6d8b20` writes level as
 `"Level"` and count as `"Points"`; profile serializer `0x6d4764` traverses the
 list. Feature `110` writes the entered value to `node+0x5c` for every node
-(capped at 4096) on the game thread and does not change levels.
+(capped at 4096) on the game thread and does not change levels. Feature `112`
+raises `node+0x58` (level) to the entered value (capped at 9999) only when the
+current level is lower; no setter exists in the game, so the field is written
+directly. Node traversal follows the next pointer at `node+0` and never indexes
+nodes by stride.
+
+### Toolboxes (chests)
+
+The game's chests are toolboxes. `0x79f7d8(name, level, outArray)` generates
+contents for every toolbox type (Star, Free, Slot, Store, LevelPack) and clamps
+`level` through `0x5a0618`. `"Star"` at `0x1cda80` is the luxury type. The
+`kGenerateToolboxRewards` hook replaces `name` with `"Star"` and `level` with
+`0x7fffffff` only while feature `113` is on; turning the feature off restores
+the original arguments. Slot toolboxes cache contents rolled earlier, so only
+newly generated contents change.
 
 ### Free IAP flow
 
@@ -369,9 +397,11 @@ The mod shortcut when `freeIap` is on:
 | `0x6b4f34`, `0x6b56ac`, `0x6b587c`, `0x6b4fcc` | billing item lookup and checks |
 | `0x6b5aa8` | purchase success notify |
 | `0x6b655c` | fire script event |
-| `0x6c120c`, `0x6c1428` | add delta / read decal quantity in main `ctx+0x338` map (node `+56`) |
-| `0x6db82c`, `0x6db9b0` | add owned color / decal name to `deco+0x558` (true only for new insert) |
+| `0x6c120c`, `0x6c1428` | add delta / read vehicle mod item quantity in main `ctx+0x338` map (node `+56`) |
+| `0x6db9b0` | add owned decal name to `deco+0x558` (true only for new insert) |
 | `0x6df030` | erase key from owned-items map `deco+0x558` |
+| `0x79f7d8` | generate toolbox contents `(name, level, outArray)`; `0x5a0618` returns the type max level |
+| `0x1cda80` | `"Star"` toolbox type string |
 | `0x77ad10` | entity/stat registration |
 | `0x7be7f0` | `CallVoidMethod` helper |
 | `0x7be88c` | Java `startPurchase(productId)` bridge (`self`, item record) |
@@ -400,10 +430,10 @@ The mod shortcut when `freeIap` is on:
 |---|---|
 | `0xe84fe8` | game context pointer holder. `ctx + 264` (`u8`) = `UnlockAll` flag (not written by the mod). `ctx + 1032` = fallback current profile pointer. `ctx + 384..392` vehicles vector, `ctx + 568..576` drivers vector, `ctx + 0x128` vehicle map, `ctx + 0x1e0` driver map, `ctx + 0x338` decal quantity map. |
 | `0xe84ff0` | canonical active profile pointer holder (`0xe2f188` GOT slot). |
-| `0xe85000` | decoration object pointer holder; owned colors/decals map at `deco + 0x558`. |
+| `0xe85000` | decoration object pointer holder; owned decals (and colors) map at `deco + 0x558`. |
 | `0xe85528` | currency XOR mask (`u32`). |
 | `0xe88c00` | `ScriptVM` pointer holder (`0xe2c240` GOT slot). `vm + 88` bit 0 = productId C-string flag. `vm + 0x38` = global dict containing `Stats` (`+0x38` must be type `6`). |
-| `0xe85548` | global items object (`0xe2c338` GOT slot). Threshold vector at `+1096..+1104`, colors at `+688`/`+696`, decals at `+784`/`+792`. |
+| `0xe85548` | global items object (`0xe2c338` GOT slot). Threshold vector at `+1096..+1104`; vehicle modification item vectors at `0x2b0` colors, `0x310` decals, `0x340` wheels, `0x370` wheel parts, `0x3a0`, `0x3d0` attachments, `0x400` horns, `0x430`. |
 | `0xe85288` | profile array object holder (`0xe2c288` GOT slot). Profile pointers vector at `+32..+40`. Each profile's stats dict is `profile + 0xff0`. |
 | `0xe85688` | store pointer holder (`0xe2c2f0` GOT slot). |
 | `0xe2c000 + 456` | event manager pointer. |
@@ -523,12 +553,14 @@ and `.rela.dyn`.
   the profile dictionary aliases update on the HUD, store and save after the
   publish hook runs.
 - Confirm collection counters (`x/sekian`) and purchase flows reflect the real
-  ownership patch for drivers, vehicles, skins, colors and decals, and that
-  turning an unlock toggle off restores the prior state.
+  ownership patch for drivers, vehicles, skins and decals, and that turning an
+  unlock or decal feature off restores the prior state.
 - Confirm free IAP grants through `"player_purchased_item"` for consumable and
   non-consumable products on the Google Play build (`vm[88]` direct path).
 - Confirm ads are absent for interstitial and rewarded placements with `111`
   on by default.
 - `Assets.apf` (`FPUV` container) contents are not decoded; `"Decals"` stat
-  meaning is only partly mapped (getter override, existing-key writes, hidden
-  decal quantity top-up through the `ctx+0x338` map).
+  meaning is only partly mapped (getter override, existing-key writes, vehicle
+  mod item quantity top-up through the `ctx+0x338` map).
+- Confirm on device that all eight vehicle modification vectors receive
+  quantities and that the Star Toolbox override rolls max-level rewards.
