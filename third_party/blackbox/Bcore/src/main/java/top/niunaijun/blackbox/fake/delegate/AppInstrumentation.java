@@ -17,6 +17,7 @@ import java.lang.reflect.Method;
 
 import black.android.app.BRActivity;
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.fake.hook.HookManager;
 import top.niunaijun.blackbox.fake.hook.IInjectHook;
 import top.niunaijun.blackbox.fake.service.HCallbackProxy;
@@ -288,24 +289,33 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         return app;
     }
 
+    private static void applyGuestFullscreen(Activity activity) {
+        // Service screens such as microG login are normal forms; hiding the
+        // system bars there makes the keyboard sit too low.
+        if (GmsCore.isGoogleService(activity.getPackageName())) {
+            return;
+        }
+        ActivityCompat.applyFullscreen(activity);
+    }
+
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle, PersistableBundle persistentState) {
         checkActivity(activity);
         super.callActivityOnCreate(activity, icicle, persistentState);
-        ActivityCompat.applyFullscreen(activity);
+        applyGuestFullscreen(activity);
     }
 
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle) {
         checkActivity(activity);
         super.callActivityOnCreate(activity, icicle);
-        ActivityCompat.applyFullscreen(activity);
+        applyGuestFullscreen(activity);
     }
 
     @Override
     public void callActivityOnResume(Activity activity) {
         super.callActivityOnResume(activity);
-        ActivityCompat.applyFullscreen(activity);
+        applyGuestFullscreen(activity);
     }
 
     @Override
