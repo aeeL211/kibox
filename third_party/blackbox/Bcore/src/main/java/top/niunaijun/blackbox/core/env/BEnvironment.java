@@ -330,10 +330,11 @@ public class BEnvironment {
             // own data dirs were removed before this call.
             deleteChildrenExcept(getExternalSpaceDir(0), "files", "cache", "kibox");
             deleteChildren(getExternalDataCacheDir(packageName, 0));
-            return;
         }
-        FileUtils.deleteDir(getExternalSpaceDir(userId));
-        FileUtils.deleteDir(getExternalObbSpaceDir(userId));
+        // Extra spaces share one external tree and OBB directory across every
+        // package, so uninstalling one package (for example a component) must
+        // keep the game data of the other packages in that space. The space's
+        // tree is removed by deleteSpaceData when the space itself is deleted.
     }
 
     /**
