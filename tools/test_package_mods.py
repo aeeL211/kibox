@@ -82,7 +82,7 @@ def main() -> None:
         second = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.glob("*.kmod"))}
         assert first == second, "package output is not deterministic"
 
-        with zipfile.ZipFile(out / "boku-1600.kmod") as archive:
+        with zipfile.ZipFile(out / "boku-1601.kmod") as archive:
             names = set(archive.namelist())
             assert names == {
                 "mod.json",
@@ -96,7 +96,7 @@ def main() -> None:
             assert manifest["files"]["classes.dex"] == hashlib.sha256(b"dex-from-test").hexdigest()
             assert manifest["files"]["assets/fonts/itim.ttf"] == hashlib.sha256(b"font").hexdigest()
 
-        with zipfile.ZipFile(out / "swl-1200.kmod") as archive:
+        with zipfile.ZipFile(out / "swl-1201.kmod") as archive:
             names = set(archive.namelist())
             assert names == {"mod.json", "lib/arm64-v8a/libswlmod.so"}, names
             manifest = json.loads(archive.read("mod.json"))
@@ -105,7 +105,7 @@ def main() -> None:
             assert len(manifest["settings"]) == 8
             assert manifest["files"]["lib/arm64-v8a/libswlmod.so"] == hashlib.sha256(b"swl-so").hexdigest()
             meta = json.loads((out / "meta" / "swl.json").read_text(encoding="utf-8"))
-            assert meta["versionCode"] == 1200
+            assert meta["versionCode"] == 1201
 
         with zipfile.ZipFile(out / "bbr2-105.kmod") as archive:
             names = set(archive.namelist())

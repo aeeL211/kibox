@@ -30,8 +30,8 @@ Example:
   "id": "swl",
   "name": "SWL Mod",
   "game": "com.maxgames.stickwarlegacy",
-  "versionCode": 1200,
-  "versionName": "1.2",
+  "versionCode": 1201,
+  "versionName": "1.3",
   "minKiboxVersion": 1000,
   "abi": "arm64-v8a",
   "native": "lib/arm64-v8a/libswlmod.so",
@@ -125,9 +125,9 @@ are published:
     {
       "id": "boku",
       "game": "com.pixticle.bokuboku",
-      "versionCode": 1600,
-      "versionName": "1.6",
-      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/boku-1600.kmod",
+      "versionCode": 1601,
+      "versionName": "1.7",
+      "url": "https://raw.githubusercontent.com/aeeL211/kibox-mods/main/packages/boku-1601.kmod",
       "size": 123456,
       "sha256": "<hex>",
       "minKiboxVersion": 1000,
@@ -151,7 +151,7 @@ are published:
 }
 ```
 
-- `url` points at the public mirror; sources stay in the private `kibox` repo.
+- `url` points at the public mirror; sources stay in the `kibox` repo.
 - The host compares `versionCode` against the locally cached index and active
   package to show update badges. Downloads and installs are always explicit
   user actions; there is no silent auto-install.
