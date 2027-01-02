@@ -19,7 +19,7 @@ struct Features {
   std::atomic<int32_t> decals{-1};
   std::atomic<int32_t> xp{-1};
   std::atomic<int32_t> level{-1};
-  std::atomic<int32_t> itemAmount{-1};
+  std::atomic<int32_t> powerUpItems{-1};
 };
 
 Features& features();

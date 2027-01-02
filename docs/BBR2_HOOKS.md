@@ -54,7 +54,8 @@ For build 506 the useful layout anchors are: `.text` at `0x485000` (size
 |---|---|---|---|---|
 | `kProfileStat` | `0x6c95a0` | `0xa9be7bfd`, `0xf9000bf3` | `sret` via `x8`, args `(self, boxArg)` | Profile stat getter (`profile+0xff0` dict) |
 | `kGlobalStat` | `0x6c94ac` | `0xa9be7bfd`, `0xa9014ff4` | `sret` via `x8`, args `(self, boxArg)` | Global stat getter (`Stats` dict, dotted path) |
-| `kVerifyPurchase` | `0x7c0514` | `0xd10243ff`, `0xa9067bfd` | void, arg `event` | Store purchase verification flow |
+| `kStartPurchase` | `0x7be88c` | `0xa9be7bfd`, `0xa9014ff4` | void, args `(self, record)` | Billing item start-purchase bridge (Java `startPurchase`) |
+| `kVerifyPurchase` | `0x7c0514` | `0xd10243ff`, `0xa9067bfd` | void, arg `event` | Store purchase verification fallback |
 | `kIsDriverUnlocked` | `0x6c99a4` | `0xa9be7bfd`, `0xf9000bf3` | `sret` via `x8`, args `(self, boxArg)` | Driver unlock query |
 | `kIsVehicleUnlocked` | `0x6c9e64` | `0xa9be7bfd`, `0xf9000bf3` | `sret` via `x8`, args `(self, boxArg)` | Vehicle unlock query |
 | `kDriverSkinUnlocked` | `0x6dbd74` | `0xb4000301`, `0xa9bf7bfd` | plain `bool` in `w0`, args `(self, ?, key)` | Driver skin unlock query |
@@ -79,15 +80,22 @@ Feature behavior:
   every publish tick before running the original publisher, so the HUD and
   save data see the canonical values. Entering `0` stores `-1` (override off)
   without rewriting the game's remaining value.
-- `verifyPurchase` grants the purchase locally when `freeIap` is on and the
-  preconditions below hold; otherwise it forwards to the real handler.
+- `startPurchase` grants the purchase locally and skips the Java Play Billing
+  call when `freeIap` is on and the record has a non-empty item name and
+  product id; otherwise it forwards to the original. `verifyPurchase` remains
+  installed as a fallback for billing results that still reach verification.
 - Unlock toggles patch the real ownership flags of driver/vehicle/skin records
   and insert the names of eligible colors/decals into the owned-items map on
   the game thread. The game's `UnlockAll` byte (`ctx + 264`) is no longer
-  written. The mask respects `gate`/`default`/hidden parent flags and restores
-  the previous patch before applying a changed toggle mask. The driver/vehicle
-  query hooks and skin hooks remain as visual fallbacks when their toggle is
-  on.
+  written. The mask restores the previous patch before applying a changed
+  toggle mask. Vehicle unlock sets `item[57]` on every vehicle, including
+  gated Hot Wheels cars; the other unlocks still respect their gate/default
+  flags. The driver/vehicle query hooks and skin hooks remain as visual
+  fallbacks when their toggle is on.
+- Feature `107` also tops up every hidden decal (`item[97] == 1` in
+  `*[0xe85548] + 0x310..0x318`) to the entered quantity through
+  `0x6c1428`/`0x6c120c` on the main context, adding only a positive delta so
+  existing quantities are never reduced or erased.
 - Ad blocking (`111`) is on by default. While enabled, `areAdsPossible`
   returns false and the preload/show bridges skip Java `VuAdHelper` calls:
   preload reports failure through `0x6b23c8(self, false)`, interstitial show
@@ -102,7 +110,7 @@ Feature behavior:
 `mods/bbr2/src/main/jni/bbr2/feature_registry.h` maps menu numbers to atomics
 in `feature_flags.h`: `100` unlock drivers, `101` unlock cars, `102` unlock
 driver skins, `103` unlock car skins, `104` free IAP, `105` coins, `106` gems,
-`107` decals, `108` XP, `109` level, `110` upgrade item amount, `111` disable
+`107` decals, `108` XP, `109` level, `110` power-up item count, `111` disable
 ads (default on). A value of `-1` in the numeric fields means "not set by the
 user".
 
@@ -122,23 +130,25 @@ The collection counters read the entity flags and the owned-items map, not the
 thread. Toggle mask bits: `1` drivers, `2` vehicles, `4` driver skins, `8`
 vehicle skins plus colors/decals.
 
-- Drivers/vehicles from the pointer vectors (`ctx+0x238..0x240` and
-  `ctx+0x180..0x188`): set `item[57]` only when `item[59] == 0` (not gated)
-  and `item[60] == 0` (not default/excluded). Never change `+59` or `+60`.
+- Drivers from the pointer vector `ctx+0x238..0x240`: set `item[57]` only when
+  `item[59] == 0` (not gated) and `item[60] == 0` (not default/excluded).
+  Vehicles from `ctx+0x180..0x188`: set `item[57]` unconditionally for every
+  vehicle, including gated Hot Wheels entries. Never change `+59` or `+60`.
 - Driver skins (`driver+72..80`, stride `0x58`): skip hidden parents
   (`item[59] == 1 && item[57] != 1`), set `skin[78]` only when `skin[77] == 0`
   and `skin[79] == 0`. Vehicle skins (stride `0x40`): set `skin[52]` only when
   `skin[53] == 0` and `skin[55] == 0`.
 - Colors/decals from `G = *[0xe85548]` (`G+0x2b0..0x2b8`, `G+0x310..0x318`):
   require `item[100] == 1` (color) or `item[98] == 1` (decal), then insert
-  `std::string(item+0)` into `ctx+0x558` through `0x6db82c` / `0x6db9b0`. The
-  helpers return true only for a fresh insert, so only mod-inserted names are
-  recorded.
+  `std::string(item+0)` into the decoration object's map `deco+0x558`
+  (`deco = *[0xe85000]`) through `0x6db82c` / `0x6db9b0`. The helpers return
+  true only for a fresh insert, so only mod-inserted names are recorded.
 - The patched flag pointers and inserted names are kept in mod vectors
   (deduplicated). When the toggle mask changes, all recorded flags are cleared
-  and all recorded names erased through `0x6df030(ctx+0x558, std::string*)`
-  (temporary libc++ string built with `0x487b30`, long form released through
-  `0xd8c700`), then the new mask is applied.
+  and all recorded names erased through
+  `0x6df030(deco+0x558, std::string*)` (temporary libc++ string built with
+  `0x487b30`, long form released through `0xd8c700`), then the new mask is
+  applied. Map writes are skipped when the decoration object is null.
 - The driver/vehicle query hooks (`0x6c99a4`, `0x6c9e64`) and skin hooks
   (`0x6dbd74`, `0x6dbcd0`) still force a true result while their toggle is on,
   as a visual fallback; when off they return the original result.
@@ -211,16 +221,24 @@ Canonical profile fields written by `applyProfile` on the game thread:
 - SC struct at `profile+0x488`: fields `Initial/Earned/Purchased/Spent` at
   `+0x490..0x49c`. PC struct at `profile+0x4a0`: same fields at
   `+0x4a8..0x4b4`. Each `u32` is stored as `decoded ^ mask`, where
-  `mask = *(u32*)(bias + 0xe85528)`. The mod writes `Initial = value ^ mask`
-  and sets the other three fields to `mask` (decoded zero).
+  `mask = *(u32*)(bias + 0xe85528)`. The loader `0x6d4a50` reads only
+  `Earned`/`Purchased`/`Spent`; `Initial` is reset from `ConstantDB` by the
+  profile constructor `0x6d3854`. The mod leaves `Initial` untouched and encodes
+  the difference from it in `Earned` (`value - initial`) or `Spent`
+  (`initial - value`) with the other two buckets zero, so the published total
+  `Initial + Earned + Purchased - Spent` equals the entered value across
+  saves.
 - XP/level fields at `profile+0x468` and `profile+0x46c` (see below).
+- Power-up item counts at `node+0x5c` for each node in the profile power-up map
+  list `profile+0x4c8` (see below).
 - Profile dictionary `profile+0xff0`: `"XP"` and `"Level"` use the get-or-create
   slot (`0x8cff94`) then `0x8d0834`. Currency and other aliases
   (`"SC"`, `"StandardCurrency"`, `"Coins"`, `"PC"`, `"PremiumCurrency"`,
-  `"Gems"`, `"Decals"`, `"ITEM_AMOUNT"`) are written only when the profile
-  already has that key with numeric type `1`, `2` or `7` (`0x8cfa50` lookup,
-  no insert). Global `VM+0x38["Stats"]` keys are updated under the same
-  numeric-only rule (`setGlobalStatIfPresent`).
+  `"Gems"`, `"Decals"`) are written only when the profile already has that key
+  with numeric type `1`, `2` or `7` (`0x8cfa50` lookup, no insert). Global
+  `VM+0x38["Stats"]` keys are updated under the same numeric-only rule
+  (`setGlobalStatIfPresent`). These dictionary keys are runtime-only; profile
+  serialization `0x6d5628` saves the canonical fields above instead.
 - Never write a scalar `"Coins"`/`"Gems"`/`"StandardCurrency"`/
   `"PremiumCurrency"` key that does not already exist in the profile dict:
   `"Coins"` is a map per coin id (`Total`/`Collected`), `"Gems"` does not exist
@@ -228,12 +246,13 @@ Canonical profile fields written by `applyProfile` on the game thread:
 
 Observed stat keys in prebuilt binaries: `"Coins"` (`0x1e4987`, also nested
 `Total`/`Collected` in `0x4c8564` and `0x4ca1c8`), `"Decals"` (`0x1c71de`),
-`"XP"` (`0x1a1640`), `"Level"` (`0x1e76db`), `"ITEM_AMOUNT"` (`0x1afde2`),
-`"SC"` (`0x1b2d0e`), `"PC"` (`0x1cd031`), `"StandardCurrency"` (`0x1a45ae`),
-`"PremiumCurrency"` (`0x1eaf66`). There is no plain `"Gems"` string anywhere
-in `libmain.so`; the getter override matches `"Gems"`, `"PC"` and
-`"PremiumCurrency"`, while profile/global writes only update existing numeric
-keys.
+`"XP"` (`0x1a1640`), `"Level"` (`0x1e76db`), `"SC"` (`0x1b2d0e`), `"PC"`
+(`0x1cd031`), `"StandardCurrency"` (`0x1a45ae`), `"PremiumCurrency"`
+(`0x1eaf66`). `"ITEM_AMOUNT"` (`0x1afde2`) is only a generic UI text
+placeholder in `0x4e153c` (`0x4e19c4`), not power-up storage. There is no plain
+`"Gems"` string anywhere in `libmain.so`; the getter override matches
+`"Gems"`, `"PC"` and `"PremiumCurrency"`, while profile/global writes only
+update existing numeric keys.
 
 ### XP and level fields
 
@@ -251,16 +270,45 @@ keys.
   `0x8cf6a8(global + 8)`, gets/creates the key with `0x8cff94`, and writes a
   string or value using the global level at `+1132`.
 
-The menu clamps level to `20`. XP converts to a level index using the
-threshold vector; level converts from the one-based visible number to a
-zero-based index. Both write profile `+1128`/`+1132`, update the profile dict
-`"XP"`/`"Level"`, and `0x7c623c` publishes `PlayerXP`/`PlayerLevel` (plus
-`PlayerSC`/`PlayerPC`) from the canonical fields. Writes happen before the
-original publish body each tick and never from the UI thread.
+The threshold vector `0x783ce0` is built by cumulatively summing
+`Levels["Player XP Required"]`, so `threshold[i]` is total XP from level 1.
+The menu clamps level to `20`. Feature `108` treats its input as total XP from
+level 1: it finds the largest `threshold[index] <= xp`, stores `current = xp -
+threshold[index]` in profile `+1128`, and stores `index` in profile `+1132`.
+Feature `109` converts the one-based visible level to a zero-based index with
+`current = 0`. Both update the profile dict `"XP"`/`"Level"` using `current`
+(vanilla `"XP"` is current-level XP, not cumulative), and `0x7c623c` publishes
+`PlayerXP`/`PlayerLevel` (plus `PlayerSC`/`PlayerPC`) from the canonical
+fields. Writes happen before the original publish body each tick and never
+from the UI thread.
 
-### Free IAP verify flow
+### Power-up items
 
-`0x7c0514(event)` is the script callback for a purchase verification result.
+Power-ups live in the profile map at `profile+0x4b8`: list head at
+`profile+0x4c8`, node count at `profile+0x4d0`. Each node has next pointer at
+`+0`, name `std::string` at `+0x28`, cost key at `+0x40`, level `i32` at
+`+0x58`, upgrade item count `i32` at `+0x5c`, and flag byte at `+0x60`. All
+nodes are inserted when the profile is created (`0x6d3e5c`–`0x6d3ebc` via
+`0x6d93c4`). `IsOwned` (`0x5e7740`) checks `(level | count) != 0`; `CanUpgrade`
+(`0x5e868c`) and the upgrade handler (`0x5e7948`) consume `+0x5c`; adding
+items (`0x6d7674`) increments it. Serializer `0x6d8b20` writes level as
+`"Level"` and count as `"Points"`; profile serializer `0x6d4764` traverses the
+list. Feature `110` writes the entered value to `node+0x5c` for every node
+(capped at 4096) on the game thread and does not change levels.
+
+### Free IAP flow
+
+`0x7be88c(self, record)` is the JNI bridge that forwards a store purchase to
+Java `startPurchase(String productId)`. `self` is the store object and
+`record` is the billing item (`+0` item name `std::string`, `+24` product id
+`std::string`). With `freeIap` on, the mod skips the Java call, grants the
+item with `0x6b5aa8(self, item, "", 0, 1)`, then fires
+`0x6b655c(self, "IAP_SUCCESS")`; when the record lacks a non-empty item or
+product id it calls the original bridge unchanged. `0x7be900` is the
+`showReviewPrompt()` wrapper.
+
+`0x7c0514(event)` is the script callback for a purchase verification result
+and stays hooked as a fallback when a purchase still reaches verification.
 `event` holds:
 
 | Offset | Field |
@@ -321,12 +369,13 @@ The mod shortcut when `freeIap` is on:
 | `0x6b4f34`, `0x6b56ac`, `0x6b587c`, `0x6b4fcc` | billing item lookup and checks |
 | `0x6b5aa8` | purchase success notify |
 | `0x6b655c` | fire script event |
-| `0x6db82c`, `0x6db9b0` | add owned color / decal name to `ctx+0x558` (true only for new insert) |
-| `0x6df030` | erase key from owned-items map `ctx+0x558` |
+| `0x6c120c`, `0x6c1428` | add delta / read decal quantity in main `ctx+0x338` map (node `+56`) |
+| `0x6db82c`, `0x6db9b0` | add owned color / decal name to `deco+0x558` (true only for new insert) |
+| `0x6df030` | erase key from owned-items map `deco+0x558` |
 | `0x77ad10` | entity/stat registration |
 | `0x7be7f0` | `CallVoidMethod` helper |
-| `0x7be88c` | add consumable id |
-| `0x7be900` | start purchase wrapper |
+| `0x7be88c` | Java `startPurchase(productId)` bridge (`self`, item record) |
+| `0x7be900` | Java `showReviewPrompt()` wrapper |
 | `0x7becb0` | verify receipt POST |
 | `0x7c623c` | publish profile stats to HUD/script layer |
 | `0x8cfa50` | dict get slot (no insert, returns default slot on miss) |
@@ -349,8 +398,9 @@ The mod shortcut when `freeIap` is on:
 
 | Global | Meaning |
 |---|---|
-| `0xe84fe8` | game context pointer holder. `ctx + 264` (`u8`) = `UnlockAll` flag (not written by the mod). `ctx + 1032` = fallback current profile pointer. `ctx + 384..392` vehicles vector, `ctx + 568..576` drivers vector, `ctx + 0x128` vehicle map, `ctx + 0x1e0` driver map, `ctx + 0x558` owned color/decal map. |
+| `0xe84fe8` | game context pointer holder. `ctx + 264` (`u8`) = `UnlockAll` flag (not written by the mod). `ctx + 1032` = fallback current profile pointer. `ctx + 384..392` vehicles vector, `ctx + 568..576` drivers vector, `ctx + 0x128` vehicle map, `ctx + 0x1e0` driver map, `ctx + 0x338` decal quantity map. |
 | `0xe84ff0` | canonical active profile pointer holder (`0xe2f188` GOT slot). |
+| `0xe85000` | decoration object pointer holder; owned colors/decals map at `deco + 0x558`. |
 | `0xe85528` | currency XOR mask (`u32`). |
 | `0xe88c00` | `ScriptVM` pointer holder (`0xe2c240` GOT slot). `vm + 88` bit 0 = productId C-string flag. `vm + 0x38` = global dict containing `Stats` (`+0x38` must be type `6`). |
 | `0xe85548` | global items object (`0xe2c338` GOT slot). Threshold vector at `+1096..+1104`, colors at `+688`/`+696`, decals at `+784`/`+792`. |
@@ -372,15 +422,15 @@ Unlock item struct:
   default-owned/locked flag; skin vector at `+72..80` (element pointer).
 - Driver skin element stride `0x58`, flags at `+77`, `+78`, `+79`.
 - Vehicle skin element stride `0x40`, flags at `+52`, `+53`, `+55`.
-- Decal flags `+97`, `+98`; color flags `+99`, `+100`.
+- Decal flags `+97` (hidden/not directly purchasable), `+98` (eligible for owned-map insert); color flags `+99`, `+100`.
 - Driver/vehicle maps: bucket array `+0`, bucket count `+8`, hasher `+0x18`;
   node `+0` next, `+8` hash, `+0x10` key `std::string`, `+0x28` value pointer.
 - Official cheat handler `0x6e5f80` handles `"UnlockAll"` and writes the
   `UnlockAll` byte; `0x6e6044` is the other writer. `0x4e9908` reads it.
 
 Other useful code references: `0x6f481c` event dispatch, `0x8887c8`/`0x88864c`
-event queue, `0x4e18e0`/`0x4e19c4` build the `"ITEM_AMOUNT"` string and call
-`0x4b622c`/`0x6c120c`, `0x6c99a4`/`0x6c9e64` unlock queries, `0x6dbd74`
+event queue, `0x4e153c` renders the generic UI placeholder built around
+`"ITEM_AMOUNT"`, `0x6c99a4`/`0x6c9e64` unlock queries, `0x6dbd74`
 driver skin, `0x6dbcd0` vehicle skin, `0x6dbee0` skin list filter,
 `0x5ee184`/`0x5ee944` list builders that check `UnlockAll`.
 
@@ -479,6 +529,6 @@ and `.rela.dyn`.
   non-consumable products on the Google Play build (`vm[88]` direct path).
 - Confirm ads are absent for interstitial and rewarded placements with `111`
   on by default.
-- `Assets.apf` (`FPUV` container) contents are not decoded; the exact script
-  meaning of `"Decals"` and `"ITEM_AMOUNT"` is still unconfirmed beyond the
-  getter override and existing-key writes.
+- `Assets.apf` (`FPUV` container) contents are not decoded; `"Decals"` stat
+  meaning is only partly mapped (getter override, existing-key writes, hidden
+  decal quantity top-up through the `ctx+0x338` map).

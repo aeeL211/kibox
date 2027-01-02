@@ -47,14 +47,12 @@ jobjectArray featureList(JNIEnv *env) {
       "CollapseAdd_105_InputValue_2147483647_Set koin",
       "CollapseAdd_106_InputValue_2147483647_Set gems",
       "CollapseAdd_107_InputValue_2147483647_Set decals",
-      "CollapseAdd_110_InputValue_2147483647_Set jumlah item upgrade",
+      "CollapseAdd_110_InputValue_2147483647_Set powerup",
+      "CollapseAdd_111_Toggle_True_Matikan iklan",
 
       "Collapse_Progres",
       "CollapseAdd_108_InputValue_2147483647_Set XP",
       "CollapseAdd_109_InputValue_20_Set level",
-
-      "Collapse_Tampilan",
-      "CollapseAdd_111_Toggle_True_Matikan iklan",
   };
   return copyList(env, features,
                   static_cast<int>(sizeof(features) / sizeof(features[0])));

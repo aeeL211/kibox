@@ -37,20 +37,23 @@ object FeatureExplanation {
                 "agar saldo tidak ditimpa terus; mati secara bawaan."
 
         107 ->
-            "Mengisi decal ke nilai yang diisi. Pakai jumlah wajar, lalu matikan sakelar agar " +
-                "saldo tidak ditimpa terus; mati secara bawaan."
+            "Mengisi semua decal tersembunyi ke jumlah yang diisi dan menambah saldo decal. " +
+                "Pakai jumlah wajar, lalu matikan sakelar agar jumlah tidak ditimpa terus; mati " +
+                "secara bawaan."
 
         108 ->
-            "Mengisi XP ke nilai yang diisi. Pakai nilai wajar, lalu matikan sakelar agar " +
-                "progres tidak ditimpa terus; mati secara bawaan."
+            "Mengisi total XP dari level 1 ke nilai yang diisi; level dan sisa XP dihitung " +
+                "otomatis. Pakai nilai wajar, lalu matikan sakelar agar progres tidak ditimpa " +
+                "terus; mati secara bawaan."
 
         109 ->
             "Mengisi level ke nilai yang diisi. Pakai nilai wajar, lalu matikan sakelar agar " +
                 "level tidak ditimpa terus; mati secara bawaan."
 
         110 ->
-            "Mengisi jumlah item yang dipilih ke nilai yang diisi. Pakai jumlah wajar, lalu " +
-                "matikan sakelar agar jumlah tidak ditimpa terus; mati secara bawaan."
+            "Mengisi jumlah item upgrade untuk semua power-up ke nilai yang diisi. Pakai " +
+                "jumlah wajar, lalu matikan sakelar agar jumlah tidak ditimpa terus; mati " +
+                "secara bawaan."
 
         111 ->
             "Menonaktifkan iklan interstitial dan rewarded di perangkat ini. Saat iklan " +

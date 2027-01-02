@@ -43,8 +43,8 @@ void applyFeatureChange(jint number, jboolean active, jint value) {
     case feature_number::kSetLevel:
       switchFlag.level.store(target > kMaxLevel ? kMaxLevel : target);
       break;
-    case feature_number::kSetItemAmount:
-      switchFlag.itemAmount.store(target);
+    case feature_number::kSetPowerUp:
+      switchFlag.powerUpItems.store(target);
       break;
     default:
       break;

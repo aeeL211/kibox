@@ -16,7 +16,7 @@ constexpr jint kSetGems = 106;
 constexpr jint kSetDecals = 107;
 constexpr jint kSetXp = 108;
 constexpr jint kSetLevel = 109;
-constexpr jint kSetItemAmount = 110;
+constexpr jint kSetPowerUp = 110;
 constexpr jint kDisableAds = 111;
 }  // namespace feature_number
 

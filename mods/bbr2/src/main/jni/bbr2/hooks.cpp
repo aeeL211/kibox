@@ -24,6 +24,7 @@ namespace {
 // instructions before installing, so a different build stays vanilla.
 constexpr uintptr_t kProfileStat = 0x6c95a0;
 constexpr uintptr_t kGlobalStat = 0x6c94ac;
+constexpr uintptr_t kStartPurchase = 0x7be88c;
 constexpr uintptr_t kVerifyPurchase = 0x7c0514;
 constexpr uintptr_t kIsDriverUnlocked = 0x6c99a4;
 constexpr uintptr_t kIsVehicleUnlocked = 0x6c9e64;
@@ -42,6 +43,7 @@ constexpr uintptr_t kDictSlot = 0x8cff94;
 constexpr uintptr_t kSlotSetInt = 0x8d0834;
 constexpr uintptr_t kGlobalContext = 0xe84fe8;
 constexpr uintptr_t kActiveProfile = 0xe84ff0;
+constexpr uintptr_t kDecorationObject = 0xe85000;
 constexpr uintptr_t kGameVm = 0xe88c00;
 constexpr uintptr_t kGlobalItems = 0xe85548;
 constexpr uintptr_t kCurrencyMask = 0xe85528;
@@ -49,6 +51,8 @@ constexpr uintptr_t kPublishStats = 0x7c623c;
 constexpr uintptr_t kOwnedMapInsertColor = 0x6db82c;
 constexpr uintptr_t kOwnedMapInsertDecal = 0x6db9b0;
 constexpr uintptr_t kOwnedMapErase = 0x6df030;
+constexpr uintptr_t kDecalQuantityGet = 0x6c1428;
+constexpr uintptr_t kDecalQuantityAdd = 0x6c120c;
 constexpr uintptr_t kStringCtor = 0x487b30;
 constexpr uintptr_t kOperatorDelete = 0xd8c700;
 
@@ -56,6 +60,8 @@ constexpr uint32_t kProfileStatWord0 = 0xa9be7bfdu;
 constexpr uint32_t kProfileStatWord1 = 0xf9000bf3u;
 constexpr uint32_t kGlobalStatWord0 = 0xa9be7bfdu;
 constexpr uint32_t kGlobalStatWord1 = 0xa9014ff4u;
+constexpr uint32_t kStartPurchaseWord0 = 0xa9be7bfdu;
+constexpr uint32_t kStartPurchaseWord1 = 0xa9014ff4u;
 constexpr uint32_t kVerifyPurchaseWord0 = 0xd10243ffu;
 constexpr uint32_t kVerifyPurchaseWord1 = 0xa9067bfdu;
 constexpr uint32_t kUnlockQueryWord0 = 0xa9be7bfdu;
@@ -84,6 +90,7 @@ std::vector<std::string> gOwnedDecalNames;
 
 void* gProfileStatOrig = nullptr;
 void* gGlobalStatOrig = nullptr;
+void* gStartPurchaseOrig = nullptr;
 void* gVerifyPurchaseOrig = nullptr;
 void* gIsDriverUnlockedOrig = nullptr;
 void* gIsVehicleUnlockedOrig = nullptr;
@@ -301,10 +308,16 @@ void setGlobalStatIfPresent(uintptr_t bias, const char* key, int32_t value) {
 void writeCurrencyField(char* profile, uintptr_t offset, uint32_t mask,
                         int32_t value) {
   uint32_t* fields = reinterpret_cast<uint32_t*>(profile + offset);
-  fields[0] = static_cast<uint32_t>(value) ^ mask;
+  int32_t initial = static_cast<int32_t>(fields[0] ^ mask);
+  if (initial < 0) initial = 0;
   fields[1] = mask;
   fields[2] = mask;
   fields[3] = mask;
+  if (value >= initial) {
+    fields[1] = static_cast<uint32_t>(value - initial) ^ mask;
+  } else {
+    fields[3] = static_cast<uint32_t>(initial - value) ^ mask;
+  }
 }
 
 struct Thresholds {
@@ -347,9 +360,8 @@ void applyProgress(uintptr_t bias, void* profile) {
                    : level <= 0 && xp > 0;
   int index = 0;
   int32_t current = 0;
-  int32_t total = 0;
   if (useXp) {
-    total = xp > 0 ? xp : 0;
+    int32_t total = xp > 0 ? xp : 0;
     for (int i = 0; i < table.count; i++) {
       if (table.at(i) <= total) {
         index = i;
@@ -362,23 +374,33 @@ void applyProgress(uintptr_t bias, void* profile) {
       index = maxIndex;
       current = 0;
     }
-    total = table.at(index) + current;
   } else {
     int32_t requested = level > 0 ? level : 0;
     // The menu number is the visible level, one-based like the game UI.
     int32_t zeroBased = requested > 0 ? requested - 1 : 0;
     if (zeroBased > maxIndex) zeroBased = maxIndex;
     index = static_cast<int>(zeroBased);
-    current = 0;
-    total = table.at(index);
   }
   *reinterpret_cast<int32_t*>(static_cast<char*>(profile) + 1132) = index;
   *reinterpret_cast<int32_t*>(static_cast<char*>(profile) + 1128) = current;
-  setProfileStat(bias, profile, "XP", total);
+  setProfileStat(bias, profile, "XP", current);
   setProfileStat(bias, profile, "Level", index + 1);
-  setGlobalStatIfPresent(bias, "XP", total);
+  setGlobalStatIfPresent(bias, "XP", current);
   setGlobalStatIfPresent(bias, "Level", index + 1);
 }
+
+void applyPowerUpItems(char* profile, int32_t amount) {
+  constexpr uintptr_t kPowerUpListHead = 0x4c8;
+  constexpr uintptr_t kPowerUpItemCount = 0x5c;
+  constexpr int kMaxPowerUpNodes = 4096;
+  char* node = *reinterpret_cast<char**>(profile + kPowerUpListHead);
+  for (int i = 0; node && i < kMaxPowerUpNodes; i++) {
+    *reinterpret_cast<int32_t*>(node + kPowerUpItemCount) = amount;
+    node = *reinterpret_cast<char**>(node);
+  }
+}
+
+void applyDecalQuantities(uintptr_t bias, int32_t target);
 
 void applyProfile(uintptr_t bias, void* profile) {
   if (!profile) return;
@@ -388,7 +410,7 @@ void applyProfile(uintptr_t bias, void* profile) {
   int32_t coins = f.coins.load(std::memory_order_relaxed);
   int32_t gems = f.gems.load(std::memory_order_relaxed);
   int32_t decals = f.decals.load(std::memory_order_relaxed);
-  int32_t itemAmount = f.itemAmount.load(std::memory_order_relaxed);
+  int32_t powerUpItems = f.powerUpItems.load(std::memory_order_relaxed);
   if (coins > 0) {
     writeCurrencyField(base, 1168, mask, coins);
     setProfileStatIfPresent(bias, profile, "SC", coins);
@@ -410,11 +432,9 @@ void applyProfile(uintptr_t bias, void* profile) {
   if (decals > 0) {
     setProfileStatIfPresent(bias, profile, "Decals", decals);
     setGlobalStatIfPresent(bias, "Decals", decals);
+    applyDecalQuantities(bias, decals);
   }
-  if (itemAmount > 0) {
-    setProfileStatIfPresent(bias, profile, "ITEM_AMOUNT", itemAmount);
-    setGlobalStatIfPresent(bias, "ITEM_AMOUNT", itemAmount);
-  }
+  if (powerUpItems > 0) applyPowerUpItems(base, powerUpItems);
   applyProgress(bias, profile);
 }
 
@@ -453,6 +473,25 @@ void forEachSkin(uint8_t* item, uintptr_t stride, Fn fn) {
   for (char* skin = begin; skin < end; skin += stride) {
     fn(reinterpret_cast<uint8_t*>(skin));
   }
+}
+
+void applyDecalQuantities(uintptr_t bias, int32_t target) {
+  if (target <= 0) return;
+  void* context = *reinterpret_cast<void**>(bias + kGlobalContext);
+  void* items = *reinterpret_cast<void**>(bias + kGlobalItems);
+  if (!context || !items) return;
+  using GetFn = int32_t (*)(void*, const char*);
+  using AddFn = void (*)(void*, const char*, int32_t);
+  auto getQuantity = reinterpret_cast<GetFn>(bias + kDecalQuantityGet);
+  auto addQuantity = reinterpret_cast<AddFn>(bias + kDecalQuantityAdd);
+  forEachEntity(items, 0x310, 0x318, [&](uint8_t* item) {
+    if (item[97] != 1) return;
+    const char* name = stringAt(item, 0);
+    if (!name || !name[0]) return;
+    int32_t current = getQuantity(context, name);
+    if (current >= target) return;
+    addQuantity(context, name, target - current);
+  });
 }
 
 using MapInsertFn = bool (*)(void*, const char*);
@@ -527,14 +566,20 @@ void applyUnlock(uintptr_t bias) {
   if (f.unlockDriverSkins.load(std::memory_order_relaxed)) wanted |= 4u;
   if (f.unlockCarSkins.load(std::memory_order_relaxed)) wanted |= 8u;
   void* context = *reinterpret_cast<void**>(bias + kGlobalContext);
+  void* deco = *reinterpret_cast<void**>(bias + kDecorationObject);
   if (wanted != gUnlockMask) {
     bool hasPatches = !gOwnedFlags.empty() || !gOwnedColorNames.empty() ||
                       !gOwnedDecalNames.empty();
     if (hasPatches && !context) return;
     if (hasPatches) {
       restoreOwnedFlags(context);
-      eraseOwnedNames(bias, context, gOwnedColorNames);
-      eraseOwnedNames(bias, context, gOwnedDecalNames);
+      if (deco) {
+        eraseOwnedNames(bias, deco, gOwnedColorNames);
+        eraseOwnedNames(bias, deco, gOwnedDecalNames);
+      } else {
+        gOwnedColorNames.clear();
+        gOwnedDecalNames.clear();
+      }
       LOGI("Unlock flags restored");
     }
     gUnlockMask = wanted;
@@ -551,7 +596,9 @@ void applyUnlock(uintptr_t bias) {
     forEachEntity(context, 0x238, 0x240, patchEntity);
   }
   if ((wanted & 2u) != 0) {
-    forEachEntity(context, 0x180, 0x188, patchEntity);
+    forEachEntity(context, 0x180, 0x188, [](uint8_t* item) {
+      patchOwnedFlag(item + 57);
+    });
   }
   if ((wanted & 4u) != 0) {
     forEachEntity(context, 0x238, 0x240, [](uint8_t* item) {
@@ -569,11 +616,11 @@ void applyUnlock(uintptr_t bias) {
       });
     });
     void* items = *reinterpret_cast<void**>(bias + kGlobalItems);
-    if (items) {
+    if (items && deco) {
       char* list = static_cast<char*>(items);
-      patchDecorationList(bias, context, list, 0x2b0, 0x2b8, 100,
+      patchDecorationList(bias, deco, list, 0x2b0, 0x2b8, 100,
                           kOwnedMapInsertColor, gOwnedColorNames);
-      patchDecorationList(bias, context, list, 0x310, 0x318, 98,
+      patchDecorationList(bias, deco, list, 0x310, 0x318, 98,
                           kOwnedMapInsertDecal, gOwnedDecalNames);
     }
   }
@@ -591,7 +638,7 @@ void applyActiveStats(uintptr_t bias) {
   bool anyStat = f.coins.load(std::memory_order_relaxed) > 0 ||
                  f.gems.load(std::memory_order_relaxed) > 0 ||
                  f.decals.load(std::memory_order_relaxed) > 0 ||
-                 f.itemAmount.load(std::memory_order_relaxed) > 0 ||
+                 f.powerUpItems.load(std::memory_order_relaxed) > 0 ||
                  f.xp.load(std::memory_order_relaxed) > 0 ||
                  f.level.load(std::memory_order_relaxed) > 0;
   if (!anyStat) return;
@@ -701,6 +748,27 @@ void hookVerifyPurchase(void* event) {
   }
 }
 
+void hookStartPurchase(void* self, void* record) {
+  Features& f = features();
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
+  if (f.freeIap.load(std::memory_order_acquire) && bias && self && record) {
+    const char* item = stringAt(record, 0);
+    const char* productId = stringAt(record, 24);
+    if (item && item[0] && productId && productId[0]) {
+      using NotifyFn = void (*)(void*, const char*, const char*, int32_t,
+                               int32_t);
+      using FireFn = void (*)(void*, const char*);
+      reinterpret_cast<NotifyFn>(bias + kNotifyPurchase)(self, item, "", 0, 1);
+      reinterpret_cast<FireFn>(bias + kFirePurchaseEvent)(self, "IAP_SUCCESS");
+      LOGI("Free purchase granted: %s", item);
+      return;
+    }
+  }
+  if (gStartPurchaseOrig) {
+    reinterpret_cast<void (*)(void*, void*)>(gStartPurchaseOrig)(self, record);
+  }
+}
+
 void writeIntResult(void* sret, int32_t value) {
   if (!sret) return;
   char* bytes = static_cast<char*>(sret);
@@ -723,8 +791,6 @@ int32_t statOverride(const char* key, bool* active) {
     value = f.gems.load(std::memory_order_relaxed);
   } else if (std::strcmp(key, "Decals") == 0) {
     value = f.decals.load(std::memory_order_relaxed);
-  } else if (std::strcmp(key, "ITEM_AMOUNT") == 0) {
-    value = f.itemAmount.load(std::memory_order_relaxed);
   }
   if (value <= 0) return 0;
   *active = true;
@@ -829,6 +895,16 @@ void installBbr2Hooks() {
                     &gVerifyPurchaseOrig, "verifyPurchase");
   } else {
     LOGE("verifyPurchase signature mismatch");
+  }
+
+  const uintptr_t startPurchase = bias + kStartPurchase;
+  if (matchesPrologue(startPurchase, kStartPurchaseWord0,
+                       kStartPurchaseWord1)) {
+    installAddrHook(startPurchase,
+                    reinterpret_cast<void*>(&hookStartPurchase),
+                    &gStartPurchaseOrig, "startPurchase");
+  } else {
+    LOGE("startPurchase signature mismatch");
   }
 
   const uintptr_t driverUnlock = bias + kIsDriverUnlocked;
