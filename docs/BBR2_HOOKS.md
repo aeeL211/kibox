@@ -364,6 +364,7 @@ The mod shortcut when `freeIap` is on:
 | `0x4a42e4` | script event/function lookup |
 | `0x4d3c84` | driver map lookup by key |
 | `0x4f9ab8` | vehicle map lookup by key |
+| `0x5a4eb8` | power-up upgrade cost lookup `(db, name, index)`; null past table end |
 | `0x6b23c8` | native ad preload finished (`(self, bool)`) |
 | `0x6b2450` | native ad event (`(self, event)`, 3 interstitial done, 2 rewarded unavailable) |
 | `0x6b3914` | write stat / level helper |
@@ -404,7 +405,7 @@ The mod shortcut when `freeIap` is on:
 | `0xe85000` | decoration object pointer holder; owned decals (and colors) map at `deco + 0x558`. |
 | `0xe85528` | currency XOR mask (`u32`). |
 | `0xe88c00` | `ScriptVM` pointer holder (`0xe2c240` GOT slot). `vm + 88` bit 0 = productId C-string flag. `vm + 0x38` = global dict containing `Stats` (`+0x38` must be type `6`). |
-| `0xe85548` | global items object (`0xe2c338` GOT slot). Threshold vector at `+1096..+1104`; vehicle modification item vectors at `0x2b0` colors, `0x310` decals, `0x340` wheels, `0x370` wheel parts, `0x3a0`, `0x3d0` attachments, `0x400` horns, `0x430`. |
+| `0xe85548` | global items object (`0xe2c338` GOT slot). Threshold vector at `+1096..+1104`; power-up upgrade cost map at `+0x558`; vehicle modification item vectors at `0x2b0` colors, `0x310` decals, `0x340` wheels, `0x370` wheel parts, `0x3a0`, `0x3d0` attachments, `0x400` horns, `0x430`. |
 | `0xe85288` | profile array object holder (`0xe2c288` GOT slot). Profile pointers vector at `+32..+40`. Each profile's stats dict is `profile + 0xff0`. |
 | `0xe85688` | store pointer holder (`0xe2c2f0` GOT slot). |
 | `0xe2c000 + 456` | event manager pointer. |
@@ -506,7 +507,7 @@ and `.rela.dyn`.
   is mapped; never install/uninstall on a setting change. Settings only write
   atomics (`feature_flags.h`) and set the pending flag.
 - Read toggles with `std::memory_order_relaxed` in the hook body; writes come
-  from the JNI/UI thread.
+  from the settings poller thread.
 - Keep the original pointer in a global set by `installAddrHook`; when the
   feature is off, call the original unchanged. If any pointer or precondition
   is null, fall through to the original (game stays vanilla).
