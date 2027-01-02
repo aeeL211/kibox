@@ -546,6 +546,30 @@ and `.rela.dyn`.
 9. Record evidence in `PLAN.md` (checklist + Progress Log) and update this
    file's build number, address table, and prologue words.
 
+### Address finder helper
+
+BBR2 is an in-house stripped C++ engine, not Unity IL2CPP, so its hook sites
+move on every game update. `tools/find_bbr2_addresses.py` compares the new
+`libmain.so` against fingerprints recorded from build 506 in
+`tools/bbr2_targets.json` (Python stdlib only):
+
+```sh
+python3 tools/find_bbr2_addresses.py /path/to/libmain.so
+python3 tools/find_bbr2_addresses.py /path/to/libmain.so --json
+```
+
+It resolves hook functions by normalized AArch64 signature (PC-relative
+fields masked), disambiguates identical signatures with call hints, recovers
+data globals from `ADRP`+`ADD` sites, finds the `_ZdlPvm` PLT stub, and prints
+`old -> new` plus the first two instruction words (prologue). Unresolved
+entries fall back to anchor-string candidates and print the strings. Exit
+codes: `0` all targets resolved, `1` unresolved/ambiguous targets, `2` input
+error. The script only reports; it never edits `hooks.cpp`. Check its output
+against the new disassembly (step 7 above), then update constants and
+prologues manually. If `libmain.so` layout changed too much, re-derive by
+hand from string anchors following the steps above and refresh the manifest
+from the new build.
+
 ## Adding or changing a hook safely
 
 - Keep hook installation one-time in `installBbr2Hooks()` after `libmain.so`

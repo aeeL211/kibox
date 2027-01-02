@@ -1,0 +1,461 @@
+{
+  "build": 506,
+  "functions": {
+    "kProfileStat": {
+      "old": 7116192,
+      "length": 33,
+      "signature": "e79bf704890bb0b9f0d1b541813359761784a6dbe867297aaa66574cf9631226"
+    },
+    "kGlobalStat": {
+      "old": 7115948,
+      "length": 38,
+      "signature": "c105998be1d17294360f4b275a60aa3c722b314c3f20d573cab06e192df9025e",
+      "anchors": [
+        "Stats"
+      ]
+    },
+    "kStartPurchase": {
+      "old": 8120460,
+      "length": 29,
+      "signature": "6762d6160389933af777db0b043f9ff06e63c4635799c57bf714655c35491d6d"
+    },
+    "kVerifyPurchase": {
+      "old": 8127764,
+      "length": 119,
+      "signature": "4cc72547bba866425468833af6f84c9a7f743bbfc17d6cf61f5a9ec4d327223b"
+    },
+    "kIsDriverUnlocked": {
+      "old": 7117220,
+      "length": 29,
+      "signature": "7eb7288e434864eb39a08a4713543ec5537a0ed6b6cf0bd70952a7b50f626920",
+      "call_hint": [
+        "_lookupDriver",
+        7
+      ]
+    },
+    "kIsVehicleUnlocked": {
+      "old": 7118436,
+      "length": 29,
+      "signature": "7eb7288e434864eb39a08a4713543ec5537a0ed6b6cf0bd70952a7b50f626920",
+      "call_hint": [
+        "_lookupVehicle",
+        7
+      ]
+    },
+    "kDriverSkinUnlocked": {
+      "old": 7191924,
+      "length": 29,
+      "signature": "a68d99c83b5deb7fc0faa7b79f8da1c8ea299e92d0ad2a1efedef3033871afcb"
+    },
+    "kVehicleSkinUnlocked": {
+      "old": 7191760,
+      "length": 41,
+      "signature": "436cfca8bca0bd5af92e6b21f1832d3496a0b8b7f54669a76168569f3f4609db"
+    },
+    "kAdsPossible": {
+      "old": 8147136,
+      "length": 28,
+      "signature": "5eb9dd63e38e978645c2fc36e5d6c45371adbb96c92a37fd2446088b32dc6ead"
+    },
+    "kAdsPreload": {
+      "old": 8147576,
+      "length": 122,
+      "signature": "f605c9da595ca31892f2f3ae2d3ad221ca4350d9a0950fcb1f519b084b195b57"
+    },
+    "kAdsShow": {
+      "old": 8148064,
+      "length": 168,
+      "signature": "a07c6dce4f727b05f239a257c6cbee905355d0f1eed3e31dd2dc1b20903a899c"
+    },
+    "kAdPreloadFinished": {
+      "old": 7021512,
+      "length": 34,
+      "signature": "3a66981682aa54865193a17ff0d552c429d5ca19ea0f4932f31442b60254eb57"
+    },
+    "kAdEvent": {
+      "old": 7021648,
+      "length": 60,
+      "signature": "0809825839957da52397bb9d6f614dbd1ea9f7229cdafa32bec5de2ad7a6e6c3"
+    },
+    "kFindStoreItem": {
+      "old": 7034540,
+      "length": 39,
+      "signature": "0f83058fa0fda4543d2e20698f1a096db795d41481b0a9bd0e9acbaa59d8ceca"
+    },
+    "kNotifyPurchase": {
+      "old": 7035560,
+      "length": 433,
+      "signature": "a070469c8ea5c34696ededa7c017793c56f2b67a07c6f11e7220d91d45b049a0",
+      "anchors": [
+        "player_purchased_item",
+        "in-app purchase",
+        "PurchasePrice",
+        "CurrencyCode",
+        "TestPurchase"
+      ]
+    },
+    "kFirePurchaseEvent": {
+      "old": 7038300,
+      "length": 291,
+      "signature": "f3238f434e47f26c03e22b7931d650c965b9aaf059b7c498df25947db389bd18",
+      "anchors": [
+        "IAP_DEFERRED",
+        "IAP_SUCCESS",
+        "curpayload",
+        "Pending",
+        "State"
+      ]
+    },
+    "kDictLookup": {
+      "old": 9239120,
+      "length": 42,
+      "signature": "2ebe1afc215b9858c75bd6a731aa937b13ce1cf55ae15dfaedc6a7df61bf319a"
+    },
+    "kDictSlot": {
+      "old": 9240468,
+      "length": 59,
+      "signature": "bc089df2aacace088058a9b42a6872e78432c38f462a61f1f41e78b970b16c70"
+    },
+    "kSlotSetInt": {
+      "old": 9242676,
+      "length": 12,
+      "signature": "9aa908d355772b8f14cf2258ae9d7f8d31b43d9dd5d3e773ccd70f077cb6a50f"
+    },
+    "kPublishStats": {
+      "old": 8151612,
+      "length": 165,
+      "signature": "51cb3d21bf6a2f11b173d6ce21d68f5a3d729d59f51756a5f800337b324b04fb",
+      "anchors": [
+        "PlayerLevel",
+        "PlayerPC",
+        "PlayerSC",
+        "PlayerXP"
+      ]
+    },
+    "kOnboardingIsFinished": {
+      "old": 5209928,
+      "length": 6,
+      "signature": "5c6a5703bfcbe192a0f0547ecfc1ad840b60bf42f409224646b577493e3e96c7"
+    },
+    "kOnboardingTrigger": {
+      "old": 5210972,
+      "length": 45,
+      "signature": "f2c11ea0bd476864ea5254f915bc657d11b653cb1c3bc339eba083d269dc0a21",
+      "anchors": [
+        "Complete"
+      ]
+    },
+    "kToolboxRefreshA": {
+      "old": 5907548,
+      "length": 43,
+      "signature": "3b4d6d3e48f71af77132c5c3f1077658d3a833ed19bdcce21be2726d8aab0cce",
+      "anchors": [
+        "ShowActivateSequence",
+        "OnboardingFinished",
+        "ReadyToOpen",
+        "Collecting",
+        "Waiting"
+      ]
+    },
+    "kToolboxRefreshB": {
+      "old": 5908764,
+      "length": 33,
+      "signature": "909cbe8c73aaa1b7d26db6464872b5a3da2c169b94091e1c920c8aabc79980f5",
+      "anchors": [
+        "ShowActivateSequence",
+        "OnboardingFinished",
+        "ReadyToOpen",
+        "Waiting"
+      ]
+    },
+    "kStartTutorialAction": {
+      "old": 5991660,
+      "length": 37,
+      "signature": "5251daaad72b8b5d645acde3658f6411f30ef83caa738980744c10e53adf56e1",
+      "anchors": [
+        "OnStartTutorial"
+      ]
+    },
+    "kCompleteOnboarding": {
+      "old": 7138152,
+      "length": 30,
+      "signature": "63213a88a1610111ca10049f7668b164990f6ddd2a841d56afd278e2f1e54d7f",
+      "anchors": [
+        "OnOnboardingFinished"
+      ]
+    },
+    "kOnboardingStepComplete": {
+      "old": 7144552,
+      "length": 1699,
+      "signature": "0d81aabc2eacfcb564151ee863a8a53d9c16456aaf63181c2429b465d53bc870",
+      "anchors": [
+        "DailyChallengesCompleted",
+        "daily challenge toolbox",
+        "DynamicDifficultyDist",
+        "PosterRacesTotalStars",
+        "DailyChallengeOpened"
+      ]
+    },
+    "kOnboardingConfigFilter": {
+      "old": 7155880,
+      "length": 491,
+      "signature": "3ce6b351b8c535cd18b20409246e4079b02812e3a0d067de16f6dc3416653781",
+      "anchors": [
+        "OnboardingSteps",
+        "ChallengeId",
+        "ConstantDB",
+        "Onboarding",
+        "Mirrored"
+      ]
+    },
+    "kOnboardingGameConfig": {
+      "old": 7774884,
+      "length": 302,
+      "signature": "ad97a45c34d317cb9c46db086d81f5c79d82bfb32e90e432c5ecce430119ae5d",
+      "anchors": [
+        "VehicleLevel",
+        "ConstantDB",
+        "Onboarding",
+        "GAME_GOAL",
+        "AiLevel"
+      ]
+    },
+    "kTutorialGameConfig": {
+      "old": 7776480,
+      "length": 182,
+      "signature": "b1d50d0cf5b7a6a256bed2c5029887c65d8a2749e54ae2f488b4b7eaab9a9476",
+      "anchors": [
+        "PowerUpDeck",
+        "ConstantDB",
+        "LapCount",
+        "Games"
+      ]
+    },
+    "kSetEntityBool": {
+      "old": 12027508,
+      "length": 14,
+      "signature": "f7fa4d1afd4dfe63d15c4c482e39a221418ccb84120d432d07c38af02068e2de"
+    },
+    "kOwnedMapInsertDecal": {
+      "old": 7190960,
+      "length": 51,
+      "signature": "c72f02fa78e9ded3d3b901f411d810dd0720a7fa16542c0463726c2a60328a7a",
+      "caller_hint": {
+        "name": "_callerOwnedMapInsert",
+        "call_indices": [
+          303
+        ]
+      }
+    },
+    "kOwnedMapErase": {
+      "old": 7204912,
+      "length": 13,
+      "signature": "450f198d60f5d7c791b6b0b73ebdc04539be502c73350580353f7711aa07ebd7",
+      "caller_hint": {
+        "name": "_callerOwnedMapErase",
+        "call_indices": [
+          18,
+          25
+        ]
+      }
+    },
+    "kDecalQuantityGet": {
+      "old": 7083048,
+      "length": 50,
+      "signature": "9c8a2101f0fe88cf3fc87230f93e6bdb133047e8652bb9ac369a312053904e7a"
+    },
+    "kDecalQuantityAdd": {
+      "old": 7082508,
+      "length": 75,
+      "signature": "7b462bc7b3ed94da4a7a679c420be3eb02b1352cc19ecd7a580fd484bd7a49d6"
+    },
+    "kUpgradeLookup": {
+      "old": 5918392,
+      "length": 96,
+      "signature": "44b0bf0b3851d1aa126980aa91b3af0eee6adcbcb53e4bec8232c62b3baeccee"
+    },
+    "kStringCtor": {
+      "old": 4750128,
+      "length": 37,
+      "signature": "839454e6c2cd5fb64c9e40b3e1fee6554622529a33f0b78756d172d63ca8a67d"
+    }
+  },
+  "anchors": {
+    "_lookupDriver": {
+      "old": 5061764,
+      "length": 46,
+      "signature": "d27983bb8f4687d7edb6b7d1fce60cc2fbbadb33f05f503ec3db204ed77959d6"
+    },
+    "_lookupVehicle": {
+      "old": 5216952,
+      "length": 46,
+      "signature": "24e809a141f24d97e898c52a26f778aa62c4df79bd6422d1e2397412b2e3ff02"
+    },
+    "_callerOwnedMapInsert": {
+      "old": 7230520,
+      "length": 1274,
+      "signature": "a6c93ca9493b588d7573b9e8b2e26950add4ecc9aa37369e58049f636be2a69f",
+      "anchors": [
+        "Interstitial Ads No Longer Disabled!",
+        "Store_RedeemCode_ItemAlreadyOwned",
+        "Store_RedeemCode_MirroredTrack",
+        "CollectionGame_Gift_NotJoined",
+        "You are no longer a tester :("
+      ]
+    },
+    "_callerOwnedMapErase": {
+      "old": 7194952,
+      "length": 55,
+      "signature": "c4071b9395b3505d3a9e545ff264ecb5229fe0690ba5781286fc44a9dff5d25d"
+    },
+    "_activeProfileA": {
+      "old": 5900744,
+      "length": 24,
+      "signature": "a23d1453492815c6fa8a4767a1fe544ae689277d21b59a504d8772e23a3442d1",
+      "anchors": [
+        "Buttons/ReadyToOpen",
+        "Buttons/Waiting"
+      ]
+    },
+    "_activeProfileB": {
+      "old": 7179040,
+      "length": 92,
+      "signature": "56bbae8cac5b901ba3f48043272fd110db78fca6e6466dad17cb7e20b5edfdcc",
+      "anchors": [
+        "player_leveled_up",
+        "PowerUps",
+        "Points",
+        "Level"
+      ]
+    },
+    "_decorationObjectA": {
+      "old": 5865144,
+      "length": 27,
+      "signature": "4e9255d3d53bc67b07b4a62a962706e75a6534f1e224a525f62ded15e4675d55",
+      "anchors": [
+        "SplitScreen",
+        "Progress"
+      ]
+    },
+    "_decorationObjectB": {
+      "old": 5304632,
+      "length": 116,
+      "signature": "144aea1f3598318c56c399dce60c5ea5fc7aff53e44950833fea1ebd07eb017e",
+      "anchors": [
+        "OnNotHidden",
+        "OnInactive",
+        "OnNotOwned",
+        "OnActive",
+        "OnHidden"
+      ]
+    },
+    "_gameVmB": {
+      "old": 7987656,
+      "length": 110,
+      "signature": "4624b784c3570c7cce732b0ab27ad3f283846b33cb6e3bab8cd0f68bb95a4dcc",
+      "anchors": [
+        "StarToolboxesOpened",
+        "star toolbox",
+        "ToolboxStar",
+        "Stats",
+        "Star"
+      ]
+    },
+    "_globalItemsA": {
+      "old": 7743020,
+      "length": 82,
+      "signature": "5cdcb11bb0191fdeea02cfbde4e4d69f08329b2af846ffa8216e4a21bdea1d71",
+      "anchors": [
+        "BrakeColor",
+        "FrontWheel",
+        "Alternate",
+        "RearWheel"
+      ]
+    },
+    "_globalItemsB": {
+      "old": 7075820,
+      "length": 332,
+      "signature": "55afdc472612805e921f999accbd81871d2a661605443dda548ab44efad9008f",
+      "anchors": [
+        "Customization",
+        "DecalColor",
+        "PaintColor",
+        "Factory",
+        "IsOwned"
+      ]
+    }
+  },
+  "globals": {
+    "kGlobalContext": {
+      "old": 15224808,
+      "sources": [
+        {
+          "function": "kDriverSkinUnlocked",
+          "add_index": 10
+        },
+        {
+          "function": "kVehicleSkinUnlocked",
+          "add_index": 9
+        }
+      ]
+    },
+    "kActiveProfile": {
+      "old": 15224816,
+      "sources": [
+        {
+          "function": "_activeProfileA",
+          "add_index": 6
+        },
+        {
+          "function": "_activeProfileB",
+          "add_index": 43
+        }
+      ]
+    },
+    "kDecorationObject": {
+      "old": 15224832,
+      "sources": [
+        {
+          "function": "_decorationObjectA",
+          "add_index": 19
+        },
+        {
+          "function": "_decorationObjectB",
+          "add_index": 47
+        }
+      ]
+    },
+    "kGameVm": {
+      "old": 15240192,
+      "sources": [
+        {
+          "function": "kFirePurchaseEvent",
+          "add_index": 17
+        },
+        {
+          "function": "_gameVmB",
+          "add_index": 55
+        }
+      ]
+    },
+    "kGlobalItems": {
+      "old": 15226184,
+      "sources": [
+        {
+          "function": "_globalItemsA",
+          "add_index": 6
+        },
+        {
+          "function": "_globalItemsB",
+          "add_index": 26
+        }
+      ]
+    }
+  },
+  "plt": {
+    "kOperatorDelete": {
+      "old": 14206720,
+      "symbol": "_ZdlPvm"
+    }
+  }
+}
