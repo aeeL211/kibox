@@ -122,7 +122,7 @@ class ComponentIndexTest {
             ComponentManifestParser.parse(json.replace("\"file\": \"apks/gmscore.apk\"", "\"file\": \"../gms.apk\""))
         }
         assertThrows(ModPackageException::class.java) {
-            ComponentManifestParser.parse(json.replace("$apkHash\"}", "${"d".repeat(64)}\"}"))
+            ComponentManifestParser.parse(json.replace("\"sha256\": \"$apkHash\"", "\"sha256\": \"${"d".repeat(64)}\""))
         }
         assertThrows(ModPackageException::class.java) {
             ComponentManifestParser.parse(json.replace("\"apks\": [", "\"apks\": [], \"ignored\": ["))
