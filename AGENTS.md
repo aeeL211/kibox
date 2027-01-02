@@ -65,6 +65,9 @@ change ready. Vendored `third_party/` code keeps its upstream style.
   work done without proof.
 - Chat replies are Indonesian. Code, comments, docs, commit messages, and CI
   text are English.
+- While working, briefly report what is being done in Indonesian; keep the
+  updates concise.
+- Use 1-2 subagents for parallel independent research to speed up work.
 - Builds and releases run in GitHub Actions only: no local Gradle, NDK, or
   compiler. Push to `main`, watch the workflow to completion, and ship only
   from a green run. Never commit secrets; release signing uses repository
