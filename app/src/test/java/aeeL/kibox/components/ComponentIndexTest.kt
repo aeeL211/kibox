@@ -111,7 +111,12 @@ class ComponentIndexTest {
         assertEquals("0.3.19.252432", manifest.apks.single().versionName)
         assertEquals(2, manifest.files.size)
         assertThrows(ModPackageException::class.java) {
-            ComponentManifestParser.parse(json.replace("\"versionName\": \"0.3.19.252432\"", "\"versionName\": \"\""))
+            ComponentManifestParser.parse(
+                json.replace(
+                    "\"sha256\": \"$apkHash\", \"versionName\": \"0.3.19.252432\"",
+                    "\"sha256\": \"$apkHash\", \"versionName\": \"\"",
+                ),
+            )
         }
         assertThrows(ModPackageException::class.java) {
             ComponentManifestParser.parse(json.replace("\"file\": \"apks/gmscore.apk\"", "\"file\": \"../gms.apk\""))
