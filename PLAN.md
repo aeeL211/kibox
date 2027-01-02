@@ -6,7 +6,7 @@
 > selesai. Jangan menandai selesai tanpa bukti (CI hijau / hasil tes / log).
 > Salinan kerja file ini di repo: `PLAN.md` (root).
 
-Status: Fase 0–3 selesai kecuali verifikasi perangkat operator (1.10, 2.9, 3.5); Fase 4.1, 4.3, 4.4 selesai dan 4.2 sebagian (clone + vanilla di perangkat belum); Fase 5 belum; Fase 6.1–6.5 selesai dan 6.6 menunggu verifikasi perangkat operator. Detail bukti per sesi (commit, CI, sha256 APK/paket) ada di Progress Log §8. Sesi 2027-01-02: audit repo + refresh toolchain host (Gradle 9.9.4, AGP 9.5.3, core-ktx 1.20.0, activity-ktx 1.13.1, org.json test 20261213; Kotlin tetap 2.4.21), lint CI, hapus resource tak terpakai, bump versi mod boku 1601/1.7 + swl 1201/1.3 untuk paket terbit ulang, brief Compose + M3 Expressive di `/storage/emulated/0/Download/CLAUDE_UI_UX_BRIEF.zip` + `CLAUDE_UI_UX_BRIEF.md`; CI terakhir hijau `53253088899`/`53253088951`, APK `ci-latest` 1.508.712 byte sha256 `621d07e7f8147b954a06d5c3876401dd19d7f7c576f57dfe5026e5f36dc8473d`.
+Status: Fase 0–3 selesai kecuali verifikasi perangkat operator (1.10, 2.9, 3.5); Fase 4.1, 4.3, 4.4 selesai dan 4.2 sebagian (clone + vanilla di perangkat belum); Fase 5 belum; Fase 6.1–6.5 selesai; 6.6 dan 6.7 menunggu verifikasi perangkat operator (6.7 terimplementasi di commit `0455159`). Detail bukti per sesi (commit, CI, sha256 APK/paket) ada di Progress Log §8. Sesi 2027-01-02: audit repo + refresh toolchain host (Gradle 9.9.4, AGP 9.5.3, core-ktx 1.20.0, activity-ktx 1.13.1, org.json test 20261213; Kotlin tetap 2.4.21), lint CI, hapus resource tak terpakai, bump versi mod boku 1601/1.7 + swl 1201/1.3 untuk paket terbit ulang, brief Compose + M3 Expressive di `/storage/emulated/0/Download/CLAUDE_UI_UX_BRIEF.zip` + `CLAUDE_UI_UX_BRIEF.md`; CI terakhir hijau `53253088899`/`53253088951`, APK `ci-latest` 1.508.712 byte sha256 `621d07e7f8147b954a06d5c3876401dd19d7f7c576f57dfe5026e5f36dc8473d`.
 
 ---
 
@@ -421,25 +421,30 @@ kibox/
 - [ ] 6.6 Verifikasi perangkat operator: data pindah ke external, microG aktif
   di semua space, ekspor/impor ZIP, mod hasil kihook tetap berfungsi
 - [ ] 6.7 Harga item IAP mengikuti region akun Google dan nominal asli Play
-  Store — **ditunda atas keputusan operator** (2027-01-02). Play Store menolak
-  `getSkuDetails`/`queryProductDetails` dari UID host `aeeL.kibox` karena
-  package guest bukan milik UID host (`wsi.t` memeriksa
-  `getPackagesForUid(uid)`); layanan exported Play Store (`DetailsService`,
-  `MarketCatalogService`, dll.) tidak menyediakan harga per-SKU IAP; endpoint
-  internal butuh OAuth akun Google; halaman web hanya memuat rentang harga.
-  Work profile tidak menolong karena hook Kibox berjalan di proses host dan
-  tidak bisa disuntik ke proses game asli tanpa root/LSPosed/Zygisk atau
-  re-sign APK. microG yang dipaketkan (`gmscore.apk` dari
-  `:play-services-core`) juga tidak memuat layanan billing: `InAppBillingService`
-  ada di modul upstream terpisah `vending-app` (FakeStore, package
-  `com.android.vending`) yang memanggil `play-fe.googleapis.com/fdfe/skuDetails`
-  dengan OAuth `googleplay`; GmsCore Kibox sudah punya AuthManager,
-  GServicesProvider (`android_id`) dan CheckinService yang dibutuhkannya.
-  Integrasi berarti menambah APK FakeStore (komponen sekarang 22.003.680 B,
-  batas `.kzip` 30 MB), mengubah Bcore yang memalsukan package/binding
-  `com.android.vending`, dan menjaga purchase tetap ditangani hook lokal.
-  Respons billing tetap USD $1.00 (`dec595b`) sampai sumber harga real
-  per-region tersedia.
+  Store — terimplementasi, menunggu verifikasi perangkat operator. Commit
+  `0455159` `feat(billing): route SKU prices through microG FakeStore`:
+  `FakeInAppBillingService` mem-fallback lokal ke USD $0.00 dan mem-proxy
+  `getSkuDetails` (tx 2) / `getSkuDetailsExtraParams` (tx 901) ke binder remote
+  FakeStore guest; `ServiceConnectionDelegate` membungkus binder billing remote
+  dengan `FakeInAppBillingService.wrapRemote`; `IActivityManagerProxy.BindServiceCommon`
+  hanya mengarahkan billing ke guest `com.android.vending` bila resolvable di
+  space (selain itu/gagal tetap lokal) sehingga purchase tidak pernah keluar ke
+  Play Store host; `IPackageManagerProxy.GetPackageInfo` memakai info guest
+  `com.android.vending` lebih dulu. Komponen `gms-252432044.kzip` kini membawa
+  dua APK: `gmscore.apk` (`0.3.22.252432`) + `vending.apk` FakeStore
+  (`0.3.22.52225`), dengan `components/gms/billing.patch` menyalakan default
+  `vending_billing`, packaging multi-APK + `versionName` per APK, dan host
+  memeriksa versi instalasi per APK. Bukti CI `53295293197`: log
+  `Starting build for GMS version 0.3.22.252432 (252432044)`, `.kzip`
+  25.250.446 B sha256 `4e8c40ea45337c4979b43f02a00d714383f30226066f18f1360f7e8513da109c`
+  (gmscore 25.644.149 B sha256 `348e437a3953cd402037c35a0b5b7e9067c93d4547db4aec15ba747e5c843cf3`,
+  vending 4.215.907 B sha256 `81c194354d43ce6f8e57ba06883233b4af8bbe298b8874ad12ad83fb8e4036da`),
+  mirror `kibox-mods` commit `4f89801`. CI `53297462825` hijau (Test + Build +
+  Publish release) untuk commit `1b00108`; APK `ci-latest` 1.509.680 B sha256
+  `27f436b691cee4fd1234452d47bafdbf1722dba68874f8d7c876afd98b7fbf08`.
+  Verifikasi perangkat yang menunggu: pasang komponen + APK baru, login akun
+  Google di space, lalu cek harga item IAP memakai mata uang region akun dan
+  nominal SKU asli (fallback $0.00 bila akun/harga gagal).
 
 ---
 
@@ -538,3 +543,4 @@ dari `Download/`, lalu salin hanya file yang diintegrasikan ke repo.
 | 2027-01-02 | BBR2 local-player guard + tutorial races | Commit `3972cd9`: guard `unlimited_ability`/`ability_no_cooldown`/`powerup_no_cooldown` dan restore `AbilityState+0x18c` memakai `isLocalPlayerRacer` (`0x6a47e8() == racer`, cek prologue `0xa9bb7bfd`/`0xa90167fa`, hanya dipanggil saat toggle aktif), sehingga NPC/AI tidak tersentuh; cooldown ability/powerup di-clear sebelum dan sesudah original; `tools/bbr2_targets.json` ganti `kHumanPlayerIndex` → `kLocalPlayerRacer`. `skip_tutorial`: builder `0x76a2a4`/`0x76a8e0` menjalankan onboarding dengan step transient `-1` lalu memangkas vektor config `+0x400` (elemen `0x210`, dtor `0x681aa0`) ke entry base agar 3 forced tutorial race hilang; Tutorial tidak lagi redirect mentah ke builder onboarding. Versi `107`/`1.7`, `docs/BBR2_HOOKS.md` diperbarui. Verifikasi lokal `python3 tools/test_package_mods.py` lulus + `git diff --check` bersih; CI `53286272608` (Publish mods) hijau: `bbr2-107.kmod` 41.143 byte sha256 `59d63386f96b31cf01b597fd13bc6afd3af306506377e986b7cb4194f9d80dc6`, mirror `kibox-mods` commit `aa88c53`; CI `53286272766` (Build Kibox) hijau. Menunggu uji perangkat operator. |
 | 2027-01-02 | Harga IAP real (ditunda) | Investigasi bug harga item IAP; respons `FakeInAppBillingService` saat ini USD $1.00 untuk semua SKU (`dec595b`). Jalur Play Store v3 (`getSkuDetails`, tx 2) dan v5 (`queryProductDetails`, tx 901) sama-sama berakhir di `xsq.i` → `wsi.t` yang memvalidasi `getPackagesForUid(Binder.getCallingUid())`, sehingga package guest ditolak dari UID host `aeeL.kibox` (log `"Package name %s does not match UID %d"`). `BillingService` (`IBillingService`) dilindungi permission signature `com.android.vending.billing.BILLING_SERVICE`; komponen exported Play Store (`DetailsService`, `MarketCatalogService`, dll.) tidak menyediakan harga per-SKU IAP; endpoint internal `/fdfe/skuDetails` butuh OAuth akun Google; web Play Store hanya memuat rentang harga (SWL Rp 11.900–Rp 1.190.000, BBR2 Rp 7.000–Rp 724.000). Log perangkat SWL memuat harga IDR asli per-SKU (32 nilai unik), `IAPs.bin` BBR2 hanya Reference Price USD, dan belum ada log billing BBR2 standalone. Paket `com.android.vending.billing.InAppBillingService.BINN` (proxy IAP pihak ketiga) serta GMS asli memuat referensi `IInAppBillingService`, tetapi query tetap melewati validasi UID Play Store. Operator memilih menunda karena work profile tidak bisa memasang hook: hook Kibox hidup di proses host dan tidak bisa disuntik ke game asli di work profile tanpa root/LSPosed/Zygisk atau re-sign APK. Tidak ada perubahan kode; ceklis 6.7 ditambahkan sebagai ditunda. Verifikasi lokal `git diff --check` bersih; push docs-only tanpa menunggu CI. |
 | 2027-01-02 | Investigasi microG untuk harga IAP | Menjawab pertanyaan operator "kan ada microg bro? masih gabisa?": APK microG Kibox `gmscore.apk` (`0.3.21.252432`) tidak memuat `IInAppBillingService`/`com.android.vending.billing`/endpoint `fdfe`; workflow `component.yml` hanya build `:play-services-core:assembleMapboxDefaultRelease`, sedangkan billing microG ada di modul terpisah `vending-app` (FakeStore, package `com.android.vending`) yang tidak ikut dibangun. Upstream FakeStore punya `InAppBillingService` dan `IAPCore.getSkuDetails` yang POST ke `https://play-fe.googleapis.com/fdfe/skuDetails` memakai OAuth akun Google scope `googleplay`; APK GmsCore Kibox sudah menyediakan AuthManager, GServicesProvider (`android_id`) dan CheckinService yang dibutuhkan FakeStore. Namun integrasi butuh APK kedua dalam komponen (kzip sekarang 22.003.680 B dari batas 30 MB), perubahan packaging/CI, perubahan Bcore yang kini memalsukan package `com.android.vending` dan binding billing, serta memastikan purchase tetap lewat hook lokal; belum diimplementasikan dan menunggu keputusan operator. Respons USD $1.00 (`dec595b`) tetap berlaku; tidak ada perubahan kode. Verifikasi lokal `git diff --check` bersih; push docs-only tanpa menunggu CI. |
+| 2027-01-02 | Harga IAP real via FakeStore | Commit `0455159` `feat(billing): route SKU prices through microG FakeStore`: fallback lokal `$0.00`; proxy remote `getSkuDetails` (tx 2) dan `getSkuDetailsExtraParams` (tx 901) di `FakeInAppBillingService`, wrap binder remote billing di `ServiceConnectionDelegate`, routing `BindServiceCommon` ke guest `com.android.vending` hanya bila resolvable (purchase tetap lokal, tidak pernah ke Play Store host), `GetPackageInfo` pakai info guest vending lebih dulu; pin microG `v0.3.22.252432`/`252432044` + `components/gms/billing.patch` (default `vending_billing` ON); workflow build `vending-app` dan packaging dua APK + `versionName` per APK; host `ComponentIndex`/`RealKiboxBackend` cek versi instalasi per APK; docs `COMPONENTS.md` diperbarui. Perbaikan fixture test `ComponentIndexTest` di commit `556e587` dan `1b00108` (semula run `53295293138` gagal kompilasi release AIDL dari cache korup, rerun gagal assertion fixture `versionName`/checksum). CI `53295293197` (Publish component microG) hijau: log `Starting build for GMS version 0.3.22.252432 (252432044)`, `.kzip` `gms-252432044.kzip` 25.250.446 B sha256 `4e8c40ea45337c4979b43f02a00d714383f30226066f18f1360f7e8513da109c` berisi `gmscore.apk` 25.644.149 B sha256 `348e437a3953cd402037c35a0b5b7e9067c93d4547db4aec15ba747e5c843cf3` (`0.3.22.252432`) dan `vending.apk` 4.215.907 B sha256 `81c194354d43ce6f8e57ba06883233b4af8bbe298b8874ad12ad83fb8e4036da` (`0.3.22.52225`), mirror `kibox-mods` commit `4f89801`; salinan di `.kibox/artifacts/gms-252432044.kzip`. CI `53297462825` (Build Kibox) hijau (Test + Build + Publish release) untuk commit `1b00108`: APK `ci-latest` 1.509.680 B sha256 `27f436b691cee4fd1234452d47bafdbf1722dba68874f8d7c876afd98b7fbf08` disalin ke `.kibox/artifacts/Kibox-1.0.apk` (+ `.sha256`). Menunggu verifikasi perangkat operator: pasang komponen + APK baru, login Google, cek harga item IAP mata uang region + nominal asli per SKU, fallback `$0.00` bila gagal. |
