@@ -58,6 +58,9 @@ class MenuWindow(private val application: Application, context: Context) :
         }
         // Dialog windows belong to this activity, so they must not outlive it.
         menu.closeDialogs()
+        // Remove the in-window menu and floating icon while the game is in the
+        // background so neither stays visible in the recents snapshot.
+        menu.detachFromActivity()
     }
 
     override fun onActivityDestroyed(activity: Activity) {
