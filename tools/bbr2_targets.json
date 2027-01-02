@@ -246,10 +246,10 @@
       "length": 260,
       "signature": "fec94dae92afc0afa76e4c861ede7c824c317326085584d81eab081fbf5f1037"
     },
-    "kHumanPlayerIndex": {
-      "old": 6653364,
-      "length": 42,
-      "signature": "85f774ea02487810160d8c350759d611856215e6835687860e7103be529e50b6"
+    "kLocalPlayerRacer": {
+      "old": 6965224,
+      "length": 82,
+      "signature": "a1065f6cf19362e37eb10e0cac571cd32e400c9e1cd86934387a3448925639da"
     },
     "kSetEntityBool": {
       "old": 12027508,

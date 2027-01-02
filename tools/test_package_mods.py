@@ -107,7 +107,7 @@ def main() -> None:
             meta = json.loads((out / "meta" / "swl.json").read_text(encoding="utf-8"))
             assert meta["versionCode"] == 1201
 
-        with zipfile.ZipFile(out / "bbr2-106.kmod") as archive:
+        with zipfile.ZipFile(out / "bbr2-107.kmod") as archive:
             names = set(archive.namelist())
             assert names == {"mod.json", "lib/arm64-v8a/libbbr2mod.so"}, names
             manifest = json.loads(archive.read("mod.json"))
@@ -117,7 +117,7 @@ def main() -> None:
             assert len(manifest["settings"]) == 15
             assert manifest["files"]["lib/arm64-v8a/libbbr2mod.so"] == hashlib.sha256(b"bbr2-so").hexdigest()
             meta = json.loads((out / "meta" / "bbr2.json").read_text(encoding="utf-8"))
-            assert meta["versionCode"] == 106
+            assert meta["versionCode"] == 107
         print("package_mods self-check passed")
 
 

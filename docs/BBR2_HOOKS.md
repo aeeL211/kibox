@@ -137,20 +137,26 @@ Feature behavior:
   `CompleteOnboarding` path (`0x6ceb68`), setting `profile[+1136] = 1`
   permanently and firing `"OnOnboardingFinished"` once on the game thread.
   Turning the toggle off leaves the profile completed. Config builders still
-  use a transient `profile[+1140] = -1` that is restored before returning.
-- `unlimited_ability` hooks the ability use gate `0x67e834` and restores the
+  use a transient `profile[+1140] = -1` that is restored before returning,
+  then trim the config vector to its base entry.
+- `unlimited_ability` hooks the ability use gate `0x67e834`; only for the
+  local player racer (`0x6a47e8()` returns the local player racer, compared
+  with the manager's racer at `self+8`) it restores the
   encoded manager uses field (`self+0xc8`, XOR key `*[bias+0xe85528]`) after
   the original decrement, supplying two uses first when the count is zero.
-  It also restores `AbilityState+0x18c` after `0x661234` decrements it so the
-  per-racer ability count never empties.
-  `ability_no_cooldown` sets charge elapsed `self+0xb8` to threshold `self+0xb4`
-  and clears the cooldown timer `self+0xbc` before the same gate runs. Both
-  forward to the original when off.
-- `powerup_no_cooldown` hooks `0x67e424` and, for human racers
-  (`0x6585b4(racer) >= 0`), sets the slot's elapsed charge `B+0x28` to threshold
-  `B+0x24` and clears the post-use lockout `B+0x2c`; slot base is
-  `mgr+0x10+(slot<<6)`. It never changes remaining uses and forwards to the
-  original when off.
+  Its `0x661234` hook restores `AbilityState+0x18c` only when the owner racer
+  (`AbilityState+0`) is the local player racer, so NPC/AI uses are untouched.
+  `ability_no_cooldown` (also local-player-only) sets charge elapsed `self+0xb8` to
+  threshold `self+0xb4` and cooldown `self+0xbc` to zero both before and after
+  the gate, because the original resets elapsed to `0.0` and cooldown to `0.1`
+  after a successful use. All hooks forward directly to the original when
+  their toggle is off.
+- `powerup_no_cooldown` hooks `0x67e424` and, only for the local player racer
+  (`racer == 0x6a47e8()`), sets the slot's elapsed charge `B+0x28` to threshold
+  `B+0x24` and clears the post-use lockout `B+0x2c` before and after the
+  original (the original overwrites lockout to `0.1` when uses remain); slot
+  base is `mgr+0x10+(slot<<6)`. It never changes remaining uses or NPC/AI
+  slots and forwards to the original when off.
 
 ## Skip tutorial hooks
 
@@ -173,10 +179,15 @@ and persist `profile[+1136] = 1` through `0x6ceb68`, which also fires
   also persists completion and returns without advancing the step.
 - `0x6d30a8` persists completion and runs the sanitize branch that removes
   onboarding config entries.
-- `0x76a2a4` marks completion and runs with transient `profile[1140]=-1` so
-  invalid-step handling falls back to the default game configuration.
-  `0x76a8e0` is redirected to `0x76a2a4` (or its stored original pointer) with
-  the same transient step.
+- `0x76a2a4` and `0x76a8e0` first run with a transient `profile[+1140] = -1`
+  and the onboarding builder; the config vector at `config+0x400`
+  (`begin`/`end`/`capacity`, elements `0x210` bytes) is then cut back to its
+  base entry after destroying the extra step entries through `0x681aa0`.
+  The vanilla onboarding builder appends one entry per Onboarding step (three
+  in this build), which was the source of the three forced early tutorial
+  races; the Tutorial hook uses the same trimmed wrapper instead of calling
+  the raw onboarding builder. When the toggle is off, both builders run
+  unmodified.
 - `flushPending` and `publishStats` also persist the active profile when
   `skip_tutorial` is on, so completion lands even if no onboarding callback
   runs before settings/stat sync.

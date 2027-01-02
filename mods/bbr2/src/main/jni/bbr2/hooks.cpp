@@ -59,7 +59,7 @@ constexpr uintptr_t kTutorialGameConfig = 0x76a8e0;
 constexpr uintptr_t kAbilityUse = 0x67e834;
 constexpr uintptr_t kAbilityDecrement = 0x661234;
 constexpr uintptr_t kPowerupUse = 0x67e424;
-constexpr uintptr_t kHumanPlayerIndex = 0x6585b4;
+constexpr uintptr_t kLocalPlayerRacer = 0x6a47e8;
 constexpr uintptr_t kGlobalXorKey = 0xe85528;
 constexpr uintptr_t kSetEntityBool = 0xb78674;
 constexpr uintptr_t kOwnedMapInsertDecal = 0x6db9b0;
@@ -118,6 +118,8 @@ constexpr uint32_t kAbilityDecrementWord0 = 0xb9418c08u;
 constexpr uint32_t kAbilityDecrementWord1 = 0x51000508u;
 constexpr uint32_t kPowerupUseWord0 = 0xd102c3ffu;
 constexpr uint32_t kPowerupUseWord1 = 0xa9057bfdu;
+constexpr uint32_t kLocalPlayerRacerWord0 = 0xa9bb7bfdu;
+constexpr uint32_t kLocalPlayerRacerWord1 = 0xa90167fau;
 
 std::atomic<uintptr_t> gBias{0};
 std::atomic<bool> gPending{false};
@@ -886,23 +888,38 @@ void hookOnboardingConfigFilter(void* config) {
   original(config);
 }
 
-void hookOnboardingGameConfig(void* config) {
-  auto original =
-      reinterpret_cast<void (*)(void*)>(gOnboardingGameConfigOrig);
-  if (!original) return;
-  uint8_t* profile =
-      tutorialProfile(gBias.load(std::memory_order_acquire));
-  if (!profile) {
-    original(config);
-    return;
+void keepBaseConfigEntry(void* config, uintptr_t bias) {
+  if (!config || !bias) return;
+  auto* vec = reinterpret_cast<uintptr_t*>(
+      static_cast<uint8_t*>(config) + 0x400);
+  uintptr_t begin = vec[0];
+  uintptr_t end = vec[1];
+  if (!begin || end <= begin + 0x210) return;
+  auto dtor = reinterpret_cast<void (*)(void*)>(bias + 0x681aa0);
+  for (uintptr_t p = begin + 0x210; p < end; p += 0x210) {
+    dtor(reinterpret_cast<void*>(p));
   }
-  markOnboardingFinished(profile);
-  TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
-  original(config);
+  vec[1] = begin + 0x210;
 }
 
-void hookTutorialGameConfig(void* config) {
-  auto original = reinterpret_cast<void (*)(void*)>(gTutorialGameConfigOrig);
+using ConfigFn = void (*)(void*);
+
+void buildSkipOnboardingConfig(void* config, uintptr_t bias,
+                               uint8_t* profile, ConfigFn original) {
+  if (!original) return;
+  markOnboardingFinished(profile);
+  {
+    TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
+    original(config);
+  }
+  // The onboarding builder appends one entry per Onboarding step (three for
+  // this build); keep only the base entry so no forced tutorial races start.
+  keepBaseConfigEntry(config, bias);
+}
+
+void hookOnboardingGameConfig(void* config) {
+  auto original =
+      reinterpret_cast<ConfigFn>(gOnboardingGameConfigOrig);
   if (!original) return;
   uintptr_t bias = gBias.load(std::memory_order_acquire);
   uint8_t* profile = tutorialProfile(bias);
@@ -910,76 +927,106 @@ void hookTutorialGameConfig(void* config) {
     original(config);
     return;
   }
-  markOnboardingFinished(profile);
-  using ConfigFn = void (*)(void*);
+  buildSkipOnboardingConfig(config, bias, profile, original);
+}
+
+void hookTutorialGameConfig(void* config) {
+  auto original = reinterpret_cast<ConfigFn>(gTutorialGameConfigOrig);
+  if (!original) return;
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
+  uint8_t* profile = tutorialProfile(bias);
+  if (!profile) {
+    original(config);
+    return;
+  }
   ConfigFn onboarding =
       gOnboardingGameConfigOrig
           ? reinterpret_cast<ConfigFn>(gOnboardingGameConfigOrig)
           : reinterpret_cast<ConfigFn>(bias + kOnboardingGameConfig);
-  TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
-  onboarding(config);
+  buildSkipOnboardingConfig(config, bias, profile, onboarding);
+}
+
+bool isLocalPlayerRacer(uintptr_t bias, void* racer) {
+  if (!bias || !racer) return false;
+  const uintptr_t fn = bias + kLocalPlayerRacer;
+  if (!matchesPrologue(fn, kLocalPlayerRacerWord0,
+                       kLocalPlayerRacerWord1)) {
+    return false;
+  }
+  return reinterpret_cast<void* (*)()>(fn)() == racer;
+}
+
+void clearPowerupCooldown(char* slotBase) {
+  *reinterpret_cast<float*>(slotBase + 40) =
+      *reinterpret_cast<float*>(slotBase + 36);
+  *reinterpret_cast<float*>(slotBase + 44) = 0.0f;
+}
+
+void clearAbilityCooldown(char* base) {
+  *reinterpret_cast<float*>(base + 0xb8) =
+      *reinterpret_cast<float*>(base + 0xb4);
+  *reinterpret_cast<float*>(base + 0xbc) = 0.0f;
 }
 
 void hookPowerupUse(void* self, int32_t slot) {
   flushPending();
   Features& f = features();
   uintptr_t bias = gBias.load(std::memory_order_acquire);
-  if (self && bias && slot >= 0 && slot < 2 &&
-      f.powerupNoCooldown.load(std::memory_order_relaxed)) {
-    void* racer = *reinterpret_cast<void**>(static_cast<char*>(self) + 8);
-    using HumanIndexFn = int32_t (*)(void*);
-    if (racer &&
-        reinterpret_cast<HumanIndexFn>(bias + kHumanPlayerIndex)(racer) >= 0) {
-      char* slotBase = static_cast<char*>(self) + 0x10 + (slot << 6);
-      float threshold = *reinterpret_cast<float*>(slotBase + 36);
-      *reinterpret_cast<float*>(slotBase + 40) = threshold;
-      *reinterpret_cast<float*>(slotBase + 44) = 0.0f;
-    }
+  char* slotBase = nullptr;
+  bool noCooldown =
+      self && slot >= 0 && slot < 2 &&
+      f.powerupNoCooldown.load(std::memory_order_relaxed) &&
+      isLocalPlayerRacer(bias, *reinterpret_cast<void**>(
+                                    static_cast<char*>(self) + 8));
+  if (noCooldown) {
+    slotBase = static_cast<char*>(self) + 0x10 + (slot << 6);
+    clearPowerupCooldown(slotBase);
   }
   auto original = reinterpret_cast<void (*)(void*, int32_t)>(gPowerupUseOrig);
   if (original) original(self, slot);
+  if (noCooldown) clearPowerupCooldown(slotBase);
 }
 
 void hookAbilityUse(void* self) {
   flushPending();
   Features& f = features();
   uintptr_t bias = gBias.load(std::memory_order_acquire);
-  bool unlimited = f.unlimitedAbility.load(std::memory_order_relaxed);
-  bool noCooldown = f.abilityNoCooldown.load(std::memory_order_relaxed);
+  char* base = static_cast<char*>(self);
+  bool unlimitedWanted = f.unlimitedAbility.load(std::memory_order_relaxed);
+  bool noCooldownWanted = f.abilityNoCooldown.load(std::memory_order_relaxed);
+  bool human = self && (unlimitedWanted || noCooldownWanted) &&
+               isLocalPlayerRacer(bias, *reinterpret_cast<void**>(base + 8));
+  bool unlimited = human && unlimitedWanted;
+  bool noCooldown = human && noCooldownWanted;
   int32_t* uses = nullptr;
   int32_t savedUses = 0;
-  if (self && bias) {
-    char* base = static_cast<char*>(self);
-    if (noCooldown) {
-      float threshold = *reinterpret_cast<float*>(base + 0xb4);
-      *reinterpret_cast<float*>(base + 0xb8) = threshold;
-      *reinterpret_cast<float*>(base + 0xbc) = 0.0f;
-    }
-    if (unlimited) {
-      uses = reinterpret_cast<int32_t*>(base + 0xc8);
-      int32_t key = *reinterpret_cast<const int32_t*>(bias + kGlobalXorKey);
-      int32_t decoded = *uses ^ key;
-      if (decoded <= 0) *uses = 2 ^ key;
-      savedUses = *uses;
-    }
+  if (noCooldown) clearAbilityCooldown(base);
+  if (unlimited) {
+    uses = reinterpret_cast<int32_t*>(base + 0xc8);
+    int32_t key = *reinterpret_cast<const int32_t*>(bias + kGlobalXorKey);
+    if ((*uses ^ key) <= 0) *uses = 2 ^ key;
+    savedUses = *uses;
   }
   auto original = reinterpret_cast<void (*)(void*)>(gAbilityUseOrig);
   if (original) original(self);
-  if (uses) *uses = savedUses;
+  if (unlimited) *uses = savedUses;
+  if (noCooldown) clearAbilityCooldown(base);
 }
 
 void hookAbilityDecrement(void* state) {
   Features& f = features();
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
   int32_t* uses =
       state ? reinterpret_cast<int32_t*>(static_cast<char*>(state) + 0x18c)
             : nullptr;
-  int32_t saved = uses ? *uses : 0;
+  bool restore = uses &&
+                 f.unlimitedAbility.load(std::memory_order_relaxed) &&
+                 isLocalPlayerRacer(bias, *reinterpret_cast<void**>(state));
+  int32_t saved = restore ? *uses : 0;
   auto original =
       reinterpret_cast<void (*)(void*)>(gAbilityDecrementOrig);
   if (original) original(state);
-  if (uses && f.unlimitedAbility.load(std::memory_order_relaxed)) {
-    *uses = saved;
-  }
+  if (restore) *uses = saved;
 }
 
 const char* stringAt(const void* base, uintptr_t offset) {
