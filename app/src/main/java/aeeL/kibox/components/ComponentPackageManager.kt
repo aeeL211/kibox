@@ -26,6 +26,68 @@ class ComponentPackageManager(
 ) {
     private val store = ComponentStore(filesDir)
 
+    /** A manually copied `<id>-<versionCode>.kzip` archive newer than the active version. */
+    data class LocalUpdate(val archive: File, val versionCode: Long)
+
+    /**
+     * Finds the newest manually copied component archive in the external
+     * packages directory that is newer than [activeVersion].
+     */
+    fun findLocalUpdate(id: String, activeVersion: Long): LocalUpdate? {
+        val prefix = "$id-"
+        val suffix = ".kzip"
+        return packagesDir.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && it.name.startsWith(prefix) && it.name.endsWith(suffix) }
+            ?.mapNotNull { file ->
+                val version = file.name
+                    .substring(prefix.length, file.name.length - suffix.length)
+                    .toLongOrNull() ?: return@mapNotNull null
+                if (version > activeVersion) LocalUpdate(file, version) else null
+            }
+            ?.maxByOrNull { it.versionCode }
+    }
+
+    /** Reads and validates a manually copied update archive before activation. */
+    fun localUpdateInfo(id: String, archive: File): ComponentPackageInfo {
+        val prefix = "$id-"
+        val suffix = ".kzip"
+        if (!archive.isFile || !archive.name.startsWith(prefix) ||
+            !archive.name.endsWith(suffix)
+        ) {
+            throw ModPackageException("Invalid manual component package")
+        }
+        val version = archive.name
+            .substring(prefix.length, archive.name.length - suffix.length)
+            .toLongOrNull() ?: throw ModPackageException("Invalid manual component package")
+        val manifest = readManifest(archive)
+        if (manifest.id != id || manifest.versionCode != version) {
+            throw ModPackageException("Manifest does not match package filename")
+        }
+        return ComponentPackageInfo(
+            id = manifest.id,
+            name = manifest.name,
+            description = "",
+            versionCode = manifest.versionCode,
+            versionName = manifest.versionName,
+            url = "",
+            size = archive.length(),
+            sha256 = "",
+            minKiboxVersion = manifest.minKiboxVersion,
+        )
+    }
+
+    private fun readManifest(archive: File): ComponentManifest {
+        ZipFile(archive).use { zip ->
+            val entry = zip.getEntry(MANIFEST_NAME)
+                ?: throw ModPackageException("Package is missing component.json")
+            val text = zip.getInputStream(entry)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            return ComponentManifestParser.parse(text)
+        }
+    }
+
     /** Returns a cached archive matching the index size and sha256, if any. */
     fun findCached(info: ComponentPackageInfo): File? {
         val name = "${info.id}-${info.versionCode}.kzip"

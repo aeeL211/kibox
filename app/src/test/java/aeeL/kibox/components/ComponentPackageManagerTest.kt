@@ -209,6 +209,48 @@ class ComponentPackageManagerTest {
     }
 
     @Test
+    fun findsAndInstallsManualUpdateArchive() {
+        val filesDir = temp.newFolder("files")
+        val packagesDir = File(filesDir, "packages").apply { mkdirs() }
+        val root = temp.newFolder("work")
+        val manager = manager(filesDir, packagesDir)
+        val older = validArchive(root, versionCode = 252432038)
+        val newer = validArchive(
+            root,
+            versionCode = 252432040,
+            manifestJson = manifest(versionCode = 252432040),
+        )
+        assertNull(manager.findLocalUpdate("gms", 252432038))
+
+        older.copyTo(File(packagesDir, older.name), overwrite = true)
+        newer.copyTo(File(packagesDir, newer.name), overwrite = true)
+        File(packagesDir, "other-252432099.kzip").writeText("other")
+
+        val update = manager.findLocalUpdate("gms", 252432038)
+        assertEquals(newer.name, update?.archive?.name)
+        assertEquals(252432040L, update?.versionCode)
+        assertNull(manager.findLocalUpdate("gms", 252432040))
+
+        val info = manager.localUpdateInfo("gms", update!!.archive)
+        assertEquals(252432040L, info.versionCode)
+        assertEquals("0.3.19.252432", info.versionName)
+        manager.extractAndActivate(info, update.archive)
+        assertEquals(
+            252432040L,
+            ComponentStore(filesDir).activeComponent("gms")?.manifest?.versionCode,
+        )
+
+        val mismatch = newer.copyTo(File(packagesDir, "gms-252432041.kzip"), overwrite = true)
+        assertThrows(ModPackageException::class.java) {
+            manager.localUpdateInfo("gms", mismatch)
+        }
+        val wrongId = older.copyTo(File(packagesDir, "other-252432039.kzip"), overwrite = true)
+        assertThrows(ModPackageException::class.java) {
+            manager.localUpdateInfo("gms", wrongId)
+        }
+    }
+
+    @Test
     fun prunesOldCachedArchivesAfterTwoDays() {
         val filesDir = temp.newFolder("files")
         val packagesDir = File(filesDir, "packages").apply { mkdirs() }

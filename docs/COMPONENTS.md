@@ -148,6 +148,16 @@ existing component entries untouched.
   moves them atomically into `Android/data/aeeL.kibox/files/packages/`. The old
   root-sdcard mirror is no longer used; leftover Kibox archives there are
   removed at startup.
+- Manual component updates: copy `<id>-<versionCode>.kzip` (for example
+  `gms-252432046.kzip`) into
+  `Android/data/aeeL.kibox/files/packages/`. When that filename version is
+  newer than the active component and newer than the published index version,
+  the Components screen shows the update badge and its update button extracts
+  the local archive without downloading it. The filename id and version must
+  match `component.json`; archive paths, file checksums, APK hashes and
+  `minKiboxVersion` are validated like a downloaded package. Older or equal
+  versions are ignored, and an invalid local archive leaves the active
+  component untouched.
 - `ComponentStore` reads the extracted `filesDir/components/<id>/<versionCode>/`
   directory. Extraction rejects unsafe paths, files not listed in
   `component.json`, checksum mismatches and APK hash mismatches, and removes

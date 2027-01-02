@@ -194,6 +194,11 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 installedVersionName = version,
             )
         }
+        val localUpdate = if (active != null && info.versionCode <= active.manifest.versionCode) {
+            componentPackageManager.findLocalUpdate(info.id, active.manifest.versionCode)
+        } else {
+            null
+        }
         return ComponentCard(
             id = info.id,
             name = info.name,
@@ -201,7 +206,8 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             state = state,
             versionName = active?.manifest?.versionName,
             latestVersionName = info.versionName,
-            updateAvailable = active != null && info.versionCode > active.manifest.versionCode,
+            updateAvailable = active != null &&
+                (info.versionCode > active.manifest.versionCode || localUpdate != null),
             spaces = spaces,
             notes = info.notes,
             authSupported = authSupported,
@@ -803,7 +809,11 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                     }
                     val componentUpdates = componentIndex.values.count { info ->
                         val current = activeComponents[info.id] ?: return@count false
-                        info.versionCode > current.manifest.versionCode
+                        info.versionCode > current.manifest.versionCode ||
+                            componentPackageManager.findLocalUpdate(
+                                info.id,
+                                current.manifest.versionCode,
+                            ) != null
                     }
                     val updates = modUpdates + componentUpdates
                     setNote(
@@ -880,10 +890,9 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
 
     private fun installComponentPackage(id: String) = runBusy {
         val current = activeComponents[id]
+        val currentVersion = current?.manifest?.versionCode ?: 0L
         var entry = componentIndex[id]
-        if (entry == null ||
-            (current != null && entry.versionCode <= current.manifest.versionCode)
-        ) {
+        if (entry == null || entry.versionCode <= currentVersion) {
             val fresh = loadFreshIndex()
             if (fresh != null) {
                 activeComponents = withContext(Dispatchers.IO) {
@@ -892,30 +901,73 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 entry = fresh.components[id] ?: entry
             }
         }
-        if (entry == null) {
+        val localUpdate = componentPackageManager.findLocalUpdate(id, currentVersion)
+        val useLocal = localUpdate != null &&
+            localUpdate.versionCode > (entry?.versionCode ?: Long.MIN_VALUE)
+        if (entry == null && !useLocal) {
             setNote(Tone.WARN, appContext.getString(R.string.component_unavailable))
             publish()
             return@runBusy
         }
-        if (entry.minKiboxVersion > hostVersionCode()) {
-            setNote(Tone.WARN, appContext.getString(R.string.component_needs_host))
-            publish()
-            return@runBusy
+        val target: ComponentPackageInfo
+        val localArchive: File?
+        if (useLocal) {
+            val local = localUpdate ?: return@runBusy
+            val info = try {
+                withContext(Dispatchers.IO) {
+                    componentPackageManager.localUpdateInfo(id, local.archive)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.e(TAG, "Manual component package failed for $id", t)
+                liveComponentStates[id] = PackageState.Failed(
+                    t.message ?: appContext.getString(R.string.component_install_failed),
+                    true,
+                )
+                publish()
+                return@runBusy
+            }
+            if (info.minKiboxVersion > hostVersionCode()) {
+                setNote(Tone.WARN, appContext.getString(R.string.component_needs_host))
+                publish()
+                return@runBusy
+            }
+            target = info
+            localArchive = local.archive
+        } else {
+            val indexed = entry ?: return@runBusy
+            if (indexed.minKiboxVersion > hostVersionCode()) {
+                setNote(Tone.WARN, appContext.getString(R.string.component_needs_host))
+                publish()
+                return@runBusy
+            }
+            target = indexed
+            localArchive = null
         }
-        val componentId = entry.id
-        liveComponentStates[componentId] =
-            PackageState.Downloading(Phase.DOWNLOADING, 0L, entry.size)
+        val componentId = target.id
+        liveComponentStates[componentId] = if (localArchive != null) {
+            PackageState.Downloading(Phase.EXTRACTING, target.size, target.size)
+        } else {
+            PackageState.Downloading(Phase.DOWNLOADING, 0L, target.size)
+        }
         publish()
         try {
-            componentPackageManager.install(entry) { state ->
-                withContext(Dispatchers.Main.immediate) {
-                    liveComponentStates[componentId] = state
-                    publish()
+            if (localArchive != null) {
+                withContext(Dispatchers.IO) {
+                    componentPackageManager.extractAndActivate(target, localArchive)
+                }
+            } else {
+                componentPackageManager.install(target) { state ->
+                    withContext(Dispatchers.Main.immediate) {
+                        liveComponentStates[componentId] = state
+                        publish()
+                    }
                 }
             }
             liveComponentStates.remove(componentId)
             activeComponents = withContext(Dispatchers.IO) {
-                componentStore.readAll(componentIndex.keys)
+                componentStore.readAll(componentIndex.keys + componentId)
             }
             val installedActive = activeComponents[componentId]
             if (installedActive != null && isComponentEnabled(componentId)) {
@@ -923,7 +975,8 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
             }
             setNote(
                 Tone.OK,
-                appContext.getString(R.string.component_installed_note, entry.name)
+                appContext.getString(R.string.component_installed_note,
+                    entry?.name ?: target.name)
             )
         } catch (e: CancellationException) {
             liveComponentStates.remove(componentId)
