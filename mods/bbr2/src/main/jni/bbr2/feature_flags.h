@@ -21,6 +21,9 @@ struct Features {
   std::atomic<int32_t> powerUpItems{-1};
   std::atomic<bool> maxPowerUpLevel{false};
   std::atomic<bool> skipTutorial{false};
+  std::atomic<bool> unlimitedAbility{false};
+  std::atomic<bool> abilityNoCooldown{false};
+  std::atomic<bool> powerupNoCooldown{false};
 };
 
 Features& features();

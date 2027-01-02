@@ -87,6 +87,9 @@ void applySettings(const char* text) {
   bool disableAds = f.disableAds.load(std::memory_order_relaxed);
   bool maxPowerUpLevel = f.maxPowerUpLevel.load(std::memory_order_relaxed);
   bool skipTutorial = f.skipTutorial.load(std::memory_order_relaxed);
+  bool unlimitedAbility = f.unlimitedAbility.load(std::memory_order_relaxed);
+  bool abilityNoCooldown = f.abilityNoCooldown.load(std::memory_order_relaxed);
+  bool powerupNoCooldown = f.powerupNoCooldown.load(std::memory_order_relaxed);
   int customDesign =
       f.customDesign.load(std::memory_order_relaxed) > 0
           ? f.customDesign.load(std::memory_order_relaxed)
@@ -135,6 +138,12 @@ void applySettings(const char* text) {
         if (parseBoolValue(value, &enabled)) maxPowerUpLevel = enabled;
       } else if (std::strcmp(key, "skip_tutorial") == 0) {
         if (parseBoolValue(value, &enabled)) skipTutorial = enabled;
+      } else if (std::strcmp(key, "unlimited_ability") == 0) {
+        if (parseBoolValue(value, &enabled)) unlimitedAbility = enabled;
+      } else if (std::strcmp(key, "ability_no_cooldown") == 0) {
+        if (parseBoolValue(value, &enabled)) abilityNoCooldown = enabled;
+      } else if (std::strcmp(key, "powerup_no_cooldown") == 0) {
+        if (parseBoolValue(value, &enabled)) powerupNoCooldown = enabled;
       } else if (std::strcmp(key, "custom_design") == 0) {
         if (parseNumberValue(value, 0, 2147483647, &number)) {
           customDesign = number;
@@ -166,6 +175,9 @@ void applySettings(const char* text) {
       f.disableAds.load(std::memory_order_relaxed) != disableAds ||
       f.maxPowerUpLevel.load(std::memory_order_relaxed) != maxPowerUpLevel ||
       f.skipTutorial.load(std::memory_order_relaxed) != skipTutorial ||
+      f.unlimitedAbility.load(std::memory_order_relaxed) != unlimitedAbility ||
+      f.abilityNoCooldown.load(std::memory_order_relaxed) != abilityNoCooldown ||
+      f.powerupNoCooldown.load(std::memory_order_relaxed) != powerupNoCooldown ||
       f.customDesign.load(std::memory_order_relaxed) != storedCustom ||
       f.xp.load(std::memory_order_relaxed) != storedXp ||
       f.level.load(std::memory_order_relaxed) != storedLevel ||
@@ -183,6 +195,9 @@ void applySettings(const char* text) {
   f.disableAds.store(disableAds, std::memory_order_relaxed);
   f.maxPowerUpLevel.store(maxPowerUpLevel, std::memory_order_relaxed);
   f.skipTutorial.store(skipTutorial, std::memory_order_relaxed);
+  f.unlimitedAbility.store(unlimitedAbility, std::memory_order_relaxed);
+  f.abilityNoCooldown.store(abilityNoCooldown, std::memory_order_relaxed);
+  f.powerupNoCooldown.store(powerupNoCooldown, std::memory_order_relaxed);
   f.customDesign.store(storedCustom, std::memory_order_relaxed);
   f.xp.store(storedXp, std::memory_order_relaxed);
   f.level.store(storedLevel, std::memory_order_relaxed);

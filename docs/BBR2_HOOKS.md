@@ -75,6 +75,9 @@ For build 506 the useful layout anchors are: `.text` at `0x485000` (size
 | `kOnboardingConfigFilter` | `0x6d30a8` | `0xd10303ff`, `0xa9067bfd` | void, arg `(config)` | Removes or injects onboarding config entries |
 | `kOnboardingGameConfig` | `0x76a2a4` | `0xfc190fe8`, `0xa9017bfd` | void, arg `(config)` | Selects config for `"Onboarding"` mode |
 | `kTutorialGameConfig` | `0x76a8e0` | `0xa9ba7bfd`, `0xf9000bfc` | void, arg `(config)` | Selects tutorial-specific config for `"Tutorial"` mode |
+| `kAbilityUse` | `0x67e834` | `0xd10203ff`, `0xa9027bfd` | void, arg `(self)` | Ability use gate and uses decrement |
+| `kAbilityDecrement` | `0x661234` | `0xb9418c08`, `0x51000508` | void, arg `(state)` | Decrements `AbilityState+0x18c` uses |
+| `kPowerupUse` | `0x67e424` | `0xd102c3ff`, `0xa9057bfd` | void, args `(self, slot)` | Power-up use gate for slot `0`/`1` |
 
 The mod is native-only: there is no menu dex, floating icon or in-game overlay.
 The host settings panel writes the schema declared in `tools/package_mods.py`
@@ -82,9 +85,10 @@ to the settings file; `JNI_OnLoad` discovers its path through the Java system
 property `kibox.mod.settings` and a worker thread polls the file every 500 ms.
 The settings keys are `unlock_drivers`, `unlock_cars`, `unlock_driver_skins`,
 `unlock_car_skins`, `free_iap`, `disable_ads` (default on), `custom_design`,
-`set_xp`, `set_level`, `set_powerup`, `max_powerup_level`, and
-`skip_tutorial` (default off). A value of `0` for a numeric setting stores `-1`
-(override off).
+`set_xp`, `set_level`, `set_powerup`, `max_powerup_level`, `skip_tutorial`,
+`unlimited_ability`, `ability_no_cooldown`, and `powerup_no_cooldown` (all
+toggles default off except `disable_ads`). A value of `0` for a numeric setting
+stores `-1` (override off).
 
 Feature behavior:
 
@@ -129,10 +133,24 @@ Feature behavior:
 - The removed features (coins, gems, richest chest, decals menu) have no
   native code, hook, or settings key anymore; while a toggle is off its proxy
   forwards to the original pointer.
-- `skip_tutorial` is a live, non-persistent override. It never writes the
-  profile bytes `+1136` (`OnboardingFinished`) or `+1140` (`OnboardingStep`);
-  short-lived transient values are restored before the original call returns.
-  With the toggle off, every proxy forwards to the original pointer.
+- `skip_tutorial` persists completion through the game's real
+  `CompleteOnboarding` path (`0x6ceb68`), setting `profile[+1136] = 1`
+  permanently and firing `"OnOnboardingFinished"` once on the game thread.
+  Turning the toggle off leaves the profile completed. Config builders still
+  use a transient `profile[+1140] = -1` that is restored before returning.
+- `unlimited_ability` hooks the ability use gate `0x67e834` and restores the
+  encoded manager uses field (`self+0xc8`, XOR key `*[bias+0xe85528]`) after
+  the original decrement, supplying two uses first when the count is zero.
+  It also restores `AbilityState+0x18c` after `0x661234` decrements it so the
+  per-racer ability count never empties.
+  `ability_no_cooldown` sets charge elapsed `self+0xb8` to threshold `self+0xb4`
+  and clears the cooldown timer `self+0xbc` before the same gate runs. Both
+  forward to the original when off.
+- `powerup_no_cooldown` hooks `0x67e424` and, for human racers
+  (`0x6585b4(racer) >= 0`), sets the slot's elapsed charge `B+0x28` to threshold
+  `B+0x24` and clears the post-use lockout `B+0x2c`; slot base is
+  `mgr+0x10+(slot<<6)`. It never changes remaining uses and forwards to the
+  original when off.
 
 ## Skip tutorial hooks
 
@@ -140,22 +158,28 @@ The active profile is `*[bias + 0xe84ff0]`. Its onboarding fields are
 `+1136 u8 OnboardingFinished` and `+1140 i32 OnboardingStep` (constructor
 `0x6d3854`, serializer `0x6d5628`, deserializer `0x6d4764`). While
 `skip_tutorial` is on, the hooks make the game observe a finished tutorial
-without persisting anything:
+and persist `profile[+1136] = 1` through `0x6ceb68`, which also fires
+`"OnOnboardingFinished"` once:
 
-- `0x4f7f48` returns `{type=3, value=1}` directly. `0x4f835c` runs the
-  original `"Trigger"` with transient `profile[1136]=1`, selecting the
-  existing `"Complete"` callback branch.
-- `0x5a245c` and `0x5a291c` run their refresh, then force the entity property
-  `"OnboardingFinished"` to `true` via `0xb78674(self+0x110, key, true)`.
-- `0x5b6cec` returns null without firing `"OnStartTutorial"`.
-- `0x6ceb68` returns `true` and `0x6d0468` returns early, so `"Skip"`,
-  step completion, and completion callbacks cannot mutate the profile or fire
-  `"OnOnboardingFinished"` while skipping.
-- `0x6d30a8` runs with transient `profile[1136]=1` to take the sanitize branch
-  that removes onboarding config entries.
-- `0x76a2a4` runs with transient `profile[1140]=-1` so invalid-step handling
-  falls back to the default game configuration. `0x76a8e0` is redirected to
-  `0x76a2a4` (or its stored original pointer) with the same transient step.
+- `0x4f7f48` returns `{type=3, value=1}` directly. `0x4f835c` persists
+  completion then runs the original `"Trigger"`, selecting the existing
+  `"Complete"` callback branch.
+- `0x5a245c` and `0x5a291c` run their refresh, persist completion, then force
+  the entity property `"OnboardingFinished"` to `true` via
+  `0xb78674(self+0x110, key, true)`.
+- `0x5b6cec` persists completion and returns null without firing
+  `"OnStartTutorial"`.
+- `0x6ceb68` calls the real completion path and returns `true`; `0x6d0468`
+  also persists completion and returns without advancing the step.
+- `0x6d30a8` persists completion and runs the sanitize branch that removes
+  onboarding config entries.
+- `0x76a2a4` marks completion and runs with transient `profile[1140]=-1` so
+  invalid-step handling falls back to the default game configuration.
+  `0x76a8e0` is redirected to `0x76a2a4` (or its stored original pointer) with
+  the same transient step.
+- `flushPending` and `publishStats` also persist the active profile when
+  `skip_tutorial` is on, so completion lands even if no onboarding callback
+  runs before settings/stat sync.
 
 `0x4f8044` (`"Skip"` action) needs no hook because its only profile mutation is
 inside `0x6ceb68`. `0x75de88` is intentionally untouched so achievement

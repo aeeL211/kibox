@@ -56,6 +56,11 @@ constexpr uintptr_t kOnboardingStepComplete = 0x6d0468;
 constexpr uintptr_t kOnboardingConfigFilter = 0x6d30a8;
 constexpr uintptr_t kOnboardingGameConfig = 0x76a2a4;
 constexpr uintptr_t kTutorialGameConfig = 0x76a8e0;
+constexpr uintptr_t kAbilityUse = 0x67e834;
+constexpr uintptr_t kAbilityDecrement = 0x661234;
+constexpr uintptr_t kPowerupUse = 0x67e424;
+constexpr uintptr_t kHumanPlayerIndex = 0x6585b4;
+constexpr uintptr_t kGlobalXorKey = 0xe85528;
 constexpr uintptr_t kSetEntityBool = 0xb78674;
 constexpr uintptr_t kOwnedMapInsertDecal = 0x6db9b0;
 constexpr uintptr_t kOwnedMapErase = 0x6df030;
@@ -107,6 +112,12 @@ constexpr uint32_t kOnboardingGameConfigWord0 = 0xfc190fe8u;
 constexpr uint32_t kOnboardingGameConfigWord1 = 0xa9017bfdu;
 constexpr uint32_t kTutorialGameConfigWord0 = 0xa9ba7bfdu;
 constexpr uint32_t kTutorialGameConfigWord1 = 0xf9000bfcu;
+constexpr uint32_t kAbilityUseWord0 = 0xd10203ffu;
+constexpr uint32_t kAbilityUseWord1 = 0xa9027bfdu;
+constexpr uint32_t kAbilityDecrementWord0 = 0xb9418c08u;
+constexpr uint32_t kAbilityDecrementWord1 = 0x51000508u;
+constexpr uint32_t kPowerupUseWord0 = 0xd102c3ffu;
+constexpr uint32_t kPowerupUseWord1 = 0xa9057bfdu;
 
 std::atomic<uintptr_t> gBias{0};
 std::atomic<bool> gPending{false};
@@ -138,6 +149,9 @@ void* gOnboardingStepCompleteOrig = nullptr;
 void* gOnboardingConfigFilterOrig = nullptr;
 void* gOnboardingGameConfigOrig = nullptr;
 void* gTutorialGameConfigOrig = nullptr;
+void* gAbilityUseOrig = nullptr;
+void* gAbilityDecrementOrig = nullptr;
+void* gPowerupUseOrig = nullptr;
 
 }  // namespace
 
@@ -689,6 +703,15 @@ void applyActiveStats(uintptr_t bias) {
   if (profile) applyProfile(bias, profile);
 }
 
+bool skipTutorialOn();
+void markOnboardingFinished(void* profile);
+
+void persistOnboarding(uintptr_t bias) {
+  if (!skipTutorialOn() || !bias) return;
+  void* profile = activeProfile(bias);
+  if (profile) markOnboardingFinished(profile);
+}
+
 // Scripts keep reading profile stats for the HUD, so the getter hooks are the
 // game-thread trigger for changes queued by the settings poller.
 void flushPending() {
@@ -697,6 +720,7 @@ void flushPending() {
   if (!bias) return;
   applyUnlock(bias);
   applyActiveStats(bias);
+  persistOnboarding(bias);
 }
 
 void hookPublishStats(void* self, void* arg1, void* arg2) {
@@ -705,6 +729,7 @@ void hookPublishStats(void* self, void* arg1, void* arg2) {
     gPending.exchange(false, std::memory_order_acq_rel);
     applyUnlock(bias);
     applyActiveStats(bias);
+    persistOnboarding(bias);
   }
   auto original =
       reinterpret_cast<void (*)(void*, void*, void*)>(gPublishStatsOrig);
@@ -757,19 +782,21 @@ bool skipTutorialOn() {
   return features().skipTutorial.load(std::memory_order_relaxed);
 }
 
-// The tutorial hooks only run on the game thread; these guards restore the
-// profile fields before the original call returns.
-struct TransientByte {
-  volatile uint8_t* address;
-  uint8_t saved;
+// The game's complete-onboarding path sets profile[1136] = 1 and fires
+// "OnOnboardingFinished". Calling it once persists completion across restarts,
+// including after the toggle is turned off.
+void markOnboardingFinished(void* profile) {
+  if (!profile) return;
+  uint8_t* finished = static_cast<uint8_t*>(profile) + 1136;
+  if (*finished != 0) return;
+  auto original = reinterpret_cast<bool (*)(void*)>(gCompleteOnboardingOrig);
+  if (original) original(profile);
+  if (*finished == 0) *finished = 1;
+  LOGI("Onboarding completion persisted");
+}
 
-  TransientByte(uint8_t* target, uint8_t value)
-      : address(target), saved(*target) {
-    *address = value;
-  }
-  ~TransientByte() { *address = saved; }
-};
-
+// Config builders still need a transient invalid step so the active profile's
+// saved OnboardingStep is never rewritten by the skip override.
 struct TransientStep {
   volatile int32_t* address;
   int32_t saved;
@@ -797,10 +824,7 @@ void* hookOnboardingTrigger(void* self, void* arg) {
   auto original =
       reinterpret_cast<void* (*)(void*, void*)>(gOnboardingTriggerOrig);
   if (!original) return nullptr;
-  uint8_t* profile =
-      tutorialProfile(gBias.load(std::memory_order_acquire));
-  if (!profile) return original(self, arg);
-  TransientByte finished(profile + 1136, 1);
+  persistOnboarding(gBias.load(std::memory_order_acquire));
   return original(self, arg);
 }
 
@@ -808,6 +832,7 @@ void forceOnboardingFinishedProperty(void* self) {
   if (!self || !skipTutorialOn()) return;
   uintptr_t bias = gBias.load(std::memory_order_acquire);
   if (!bias) return;
+  persistOnboarding(bias);
   using SetBoolFn = void (*)(void*, const char*, bool);
   reinterpret_cast<SetBoolFn>(bias + kSetEntityBool)(
       static_cast<char*>(self) + 0x110, "OnboardingFinished", true);
@@ -826,19 +851,28 @@ void hookToolboxRefreshB(void* self) {
 }
 
 void* hookStartTutorialAction(void* self) {
-  if (skipTutorialOn()) return nullptr;
+  if (skipTutorialOn()) {
+    persistOnboarding(gBias.load(std::memory_order_acquire));
+    return nullptr;
+  }
   auto original = reinterpret_cast<void* (*)(void*)>(gStartTutorialActionOrig);
   return original ? original(self) : nullptr;
 }
 
 bool hookCompleteOnboarding(void* profile) {
-  if (skipTutorialOn()) return true;
+  if (skipTutorialOn()) {
+    if (profile) markOnboardingFinished(profile);
+    return true;
+  }
   auto original = reinterpret_cast<bool (*)(void*)>(gCompleteOnboardingOrig);
   return original ? original(profile) : false;
 }
 
 void hookOnboardingStepComplete(void* profile) {
-  if (skipTutorialOn()) return;
+  if (skipTutorialOn()) {
+    if (profile) markOnboardingFinished(profile);
+    return;
+  }
   auto original =
       reinterpret_cast<void (*)(void*)>(gOnboardingStepCompleteOrig);
   if (original) original(profile);
@@ -848,13 +882,7 @@ void hookOnboardingConfigFilter(void* config) {
   auto original =
       reinterpret_cast<void (*)(void*)>(gOnboardingConfigFilterOrig);
   if (!original) return;
-  uint8_t* profile =
-      tutorialProfile(gBias.load(std::memory_order_acquire));
-  if (!profile) {
-    original(config);
-    return;
-  }
-  TransientByte finished(profile + 1136, 1);
+  persistOnboarding(gBias.load(std::memory_order_acquire));
   original(config);
 }
 
@@ -868,6 +896,7 @@ void hookOnboardingGameConfig(void* config) {
     original(config);
     return;
   }
+  markOnboardingFinished(profile);
   TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
   original(config);
 }
@@ -881,6 +910,7 @@ void hookTutorialGameConfig(void* config) {
     original(config);
     return;
   }
+  markOnboardingFinished(profile);
   using ConfigFn = void (*)(void*);
   ConfigFn onboarding =
       gOnboardingGameConfigOrig
@@ -888,6 +918,68 @@ void hookTutorialGameConfig(void* config) {
           : reinterpret_cast<ConfigFn>(bias + kOnboardingGameConfig);
   TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
   onboarding(config);
+}
+
+void hookPowerupUse(void* self, int32_t slot) {
+  flushPending();
+  Features& f = features();
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
+  if (self && bias && slot >= 0 && slot < 2 &&
+      f.powerupNoCooldown.load(std::memory_order_relaxed)) {
+    void* racer = *reinterpret_cast<void**>(static_cast<char*>(self) + 8);
+    using HumanIndexFn = int32_t (*)(void*);
+    if (racer &&
+        reinterpret_cast<HumanIndexFn>(bias + kHumanPlayerIndex)(racer) >= 0) {
+      char* slotBase = static_cast<char*>(self) + 0x10 + (slot << 6);
+      float threshold = *reinterpret_cast<float*>(slotBase + 36);
+      *reinterpret_cast<float*>(slotBase + 40) = threshold;
+      *reinterpret_cast<float*>(slotBase + 44) = 0.0f;
+    }
+  }
+  auto original = reinterpret_cast<void (*)(void*, int32_t)>(gPowerupUseOrig);
+  if (original) original(self, slot);
+}
+
+void hookAbilityUse(void* self) {
+  flushPending();
+  Features& f = features();
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
+  bool unlimited = f.unlimitedAbility.load(std::memory_order_relaxed);
+  bool noCooldown = f.abilityNoCooldown.load(std::memory_order_relaxed);
+  int32_t* uses = nullptr;
+  int32_t savedUses = 0;
+  if (self && bias) {
+    char* base = static_cast<char*>(self);
+    if (noCooldown) {
+      float threshold = *reinterpret_cast<float*>(base + 0xb4);
+      *reinterpret_cast<float*>(base + 0xb8) = threshold;
+      *reinterpret_cast<float*>(base + 0xbc) = 0.0f;
+    }
+    if (unlimited) {
+      uses = reinterpret_cast<int32_t*>(base + 0xc8);
+      int32_t key = *reinterpret_cast<const int32_t*>(bias + kGlobalXorKey);
+      int32_t decoded = *uses ^ key;
+      if (decoded <= 0) *uses = 2 ^ key;
+      savedUses = *uses;
+    }
+  }
+  auto original = reinterpret_cast<void (*)(void*)>(gAbilityUseOrig);
+  if (original) original(self);
+  if (uses) *uses = savedUses;
+}
+
+void hookAbilityDecrement(void* state) {
+  Features& f = features();
+  int32_t* uses =
+      state ? reinterpret_cast<int32_t*>(static_cast<char*>(state) + 0x18c)
+            : nullptr;
+  int32_t saved = uses ? *uses : 0;
+  auto original =
+      reinterpret_cast<void (*)(void*)>(gAbilityDecrementOrig);
+  if (original) original(state);
+  if (uses && f.unlimitedAbility.load(std::memory_order_relaxed)) {
+    *uses = saved;
+  }
 }
 
 const char* stringAt(const void* base, uintptr_t offset) {
@@ -1206,6 +1298,16 @@ void installBbr2Hooks() {
                         kTutorialGameConfigWord1, "tutorialGameConfig",
                         reinterpret_cast<void*>(&hookTutorialGameConfig),
                         &gTutorialGameConfigOrig);
+  installOnboardingHook(kAbilityUse, kAbilityUseWord0, kAbilityUseWord1,
+                        "abilityUse", reinterpret_cast<void*>(&hookAbilityUse),
+                        &gAbilityUseOrig);
+  installOnboardingHook(kAbilityDecrement, kAbilityDecrementWord0,
+                        kAbilityDecrementWord1, "abilityDecrement",
+                        reinterpret_cast<void*>(&hookAbilityDecrement),
+                        &gAbilityDecrementOrig);
+  installOnboardingHook(kPowerupUse, kPowerupUseWord0, kPowerupUseWord1,
+                        "powerupUse", reinterpret_cast<void*>(&hookPowerupUse),
+                        &gPowerupUseOrig);
   LOGI("BBR2 hooks installed: %d", countHookInstalled());
   gPending.store(true, std::memory_order_release);
 }

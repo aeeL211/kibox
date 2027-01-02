@@ -30,6 +30,8 @@ change ready. Vendored `third_party/` code keeps its upstream style.
 
 ### Absolute rules
 
+- Work efficiently: never scan whole directories or the filesystem; read only known paths, grep targeted files, and reuse existing RE/build artifacts in Termux before regenerating them.
+- Use subagents for parallel research when a task has independent parts.
 - Start working with `edit` as soon as the information is sufficient; do not read the whole repo or write long analyses unless asked.
 - Every mod update must bump the mod's `versionCode` and `versionName` in `tools/package_mods.py` (and its packaging test). Never publish changed mod files under an unchanged version.
 - Do not re-verify completed subagent findings; implement from their report unless a required detail is missing.

@@ -231,6 +231,26 @@
         "Games"
       ]
     },
+    "kAbilityUse": {
+      "old": 6809652,
+      "length": 225,
+      "signature": "5d61a0428e7c5c1992fd3657cfe5039ee91a5810ff6cb8b99dfe571254f48d53"
+    },
+    "kAbilityDecrement": {
+      "old": 6689332,
+      "length": 4,
+      "signature": "8b5a210a26ccce742c5af7917a6854d498f8f28419eec9e57ede400ff7f6d575"
+    },
+    "kPowerupUse": {
+      "old": 6808612,
+      "length": 260,
+      "signature": "fec94dae92afc0afa76e4c861ede7c824c317326085584d81eab081fbf5f1037"
+    },
+    "kHumanPlayerIndex": {
+      "old": 6653364,
+      "length": 42,
+      "signature": "85f774ea02487810160d8c350759d611856215e6835687860e7103be529e50b6"
+    },
     "kSetEntityBool": {
       "old": 12027508,
       "length": 14,
