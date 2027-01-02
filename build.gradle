@@ -7,7 +7,7 @@ buildscript {
         // AGP 9 compiles Kotlin on its own. Pinning the compiler here keeps the
         // language and the standard library on the newest stable release instead
         // of the older one AGP bundles.
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0"
     }
 }
 

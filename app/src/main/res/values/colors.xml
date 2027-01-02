@@ -17,7 +17,6 @@
     <!-- Text -->
     <color name="text">#E8E2D6</color>
     <color name="text_dim">#9A917F</color>
-    <color name="text_faint">#5C5546</color>
 
     <!-- The only accent. Used for the prompt, the primary action and busy state. -->
     <color name="accent">#D4A86A</color>

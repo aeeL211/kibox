@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Strings added by the UI rework. Existing strings.xml is left untouched. -->
+<!-- Strings added by the UI rework on top of strings.xml. -->
 <resources>
     <string name="dismiss_label">tutup</string>
     <string name="value_on">aktif</string>

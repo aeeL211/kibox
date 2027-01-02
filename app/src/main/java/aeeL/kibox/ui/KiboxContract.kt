@@ -2,7 +2,7 @@ package aeeL.kibox.ui
 
 import android.net.Uri
 
-// Verbatim copy of contract/data-model.md. Delete this file if the backend already declares these types.
+// UI state and action contract shared by the launcher screens and the backend.
 
 data class KiboxUiState(
     val mode: Mode = Mode.Home,

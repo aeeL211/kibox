@@ -3,9 +3,6 @@
     <string name="app_name">Kibox</string>
 
     <string name="prompt_symbol" translatable="false">&gt;\u0020</string>
-    <string name="back_symbol" translatable="false">‹</string>
-    <string name="dismiss_symbol" translatable="false">✗</string>
-    <string name="tag_format" translatable="false">[%1$s]</string>
     <string name="action_format" translatable="false">[ %1$s ]</string>
     <string name="section_format" translatable="false">$ %1$s</string>
 
@@ -18,21 +15,15 @@
     <string name="loading">Memuat…</string>
     <string name="working">Sedang diproses…</string>
     <string name="checking">Memeriksa pembaruan…</string>
-    <string name="check_updates">Cek update</string>
     <string name="check_updates_description">Periksa pembaruan</string>
-    <string name="on">AKTIF</string>
-    <string name="off">MATI</string>
     <string name="backend_missing">Layanan Kibox belum tersambung\nPasang ulang atau perbarui aplikasi.</string>
 
     <!-- Beranda -->
     <string name="title_home">KIBOX</string>
-    <string name="tag_home">hub multi-game</string>
-    <string name="tag_updates">%1$d update</string>
     <string name="section_games">ls game/</string>
     <string name="home_ready">Siap\n%1$d game tersedia</string>
     <string name="home_empty_status">Belum ada game</string>
     <string name="home_empty">Belum ada game di Kibox. Muat ulang untuk memeriksa lagi.</string>
-    <string name="device_installed">Terpasang di perangkat</string>
     <string name="device_missing">Belum terpasang di perangkat</string>
     <string name="components_entry">Komponen · microG</string>
     <string name="components_entry_update">Komponen · ada update</string>
@@ -43,13 +34,9 @@
     <string name="mod_version">Mod v%1$s</string>
     <string name="mod_update_available">Update mod tersedia</string>
     <string name="mod_failed">Mod gagal: %1$s</string>
-    <string name="mod_failed_short">Mod gagal</string>
 
     <!-- Halaman game -->
     <string name="section_spaces">ls ruang/</string>
-    <string name="section_uptime">uptime --game</string>
-    <string name="section_mod">mod --status</string>
-    <string name="section_settings">cat mod_settings.txt</string>
     <string name="space_default">Default</string>
     <string name="clone_installed">terpasang</string>
     <string name="clone_update">perlu update</string>
@@ -67,11 +54,8 @@
     <string name="open_store">Buka Play Store</string>
     <string name="no_store">Tidak ada aplikasi untuk membuka Play Store.</string>
     <string name="game_ready">Siap\n%1$s dipilih</string>
-    <string name="game_running">Game berjalan\n%1$s</string>
     <string name="game_missing">%1$s belum terpasang\nPasang dulu dari Play Store.</string>
-    <string name="play_duration">%1$d hari %2$d jam %3$d menit</string>
     <string name="play_unknown">Belum tercatat</string>
-    <string name="play_caption">Waktu main di %1$s</string>
     <string name="play_since">Dihitung sejak %1$s</string>
 
     <!-- Konfirmasi ruang -->
@@ -117,7 +101,6 @@
 
     <!-- Komponen -->
     <string name="title_components">Komponen</string>
-    <string name="tag_components">diunduh terpisah</string>
     <string name="components_ready">Siap\n%1$d komponen tersedia</string>
     <string name="components_empty">Komponen belum tersedia. Muat ulang untuk memeriksa lagi.</string>
     <string name="component_version">Terunduh: v%1$s</string>
@@ -150,12 +133,6 @@
     <string name="component_disable_confirm">Nonaktifkan</string>
     <string name="component_login_description">Login Google di %1$s</string>
     <string name="component_accounts_description">Buka akun Google di %1$s</string>
-    <string name="install">Pasang</string>
-    <string name="uninstall">Copot</string>
-    <string name="install_description">Pasang %1$s di %2$s</string>
-    <string name="uninstall_description">Copot %1$s dari %2$s</string>
-    <string name="uninstall_title">Copot %1$s?</string>
-    <string name="uninstall_message">%1$s akan dicopot dari %2$s. Sinkronisasi Play Games di ruang itu tidak jalan sampai dipasang lagi.</string>
 
     <!-- Pesan aksi -->
     <string name="update_none">Tidak ada update</string>
@@ -171,16 +148,11 @@
     <string name="component_installed_note">%1$s terunduh</string>
     <string name="component_install_failed">Unduhan komponen gagal</string>
     <string name="component_download_first_note">Unduh komponen dulu sebelum memasang ke ruang.</string>
-    <string name="component_space_installed_note">%1$s terpasang di %2$s</string>
-    <string name="component_space_install_failed">Gagal memasang komponen di %1$s</string>
-    <string name="component_space_uninstalled_note">%1$s dicopot dari %2$s</string>
-    <string name="component_space_uninstall_failed">Gagal mencopot komponen dari %1$s</string>
     <string name="component_space_not_installed_note">Pasang %1$s di %2$s dulu</string>
     <string name="component_login_opened">Login Google dibuka di %1$s</string>
     <string name="component_accounts_opened">Akun Google dibuka di %1$s</string>
     <string name="component_login_failed">Gagal membuka login Google di %1$s</string>
     <string name="component_accounts_failed">Gagal membuka akun Google di %1$s</string>
-    <string name="not_available">Fitur belum tersedia di build ini</string>
     <string name="action_failed">Terjadi kesalahan\nSilakan coba lagi.</string>
     <string name="spaces_load_failed">Daftar ruang gagal dimuat</string>
     <string name="space_numbered">Ruang %1$d</string>
