@@ -1042,12 +1042,16 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         liveModStates[modId] = PackageState.Downloading(Phase.DOWNLOADING, 0L, entry.size)
         publish()
         try {
-            packageManager.install(entry) { state ->
-                withContext(Dispatchers.Main.immediate) {
-                    liveModStates[modId] = state
-                    publish()
-                }
-            }
+            packageManager.install(
+                entry,
+                onState = { state ->
+                    withContext(Dispatchers.Main.immediate) {
+                        liveModStates[modId] = state
+                        publish()
+                    }
+                },
+                refreshInfo = { loadFreshIndex()?.mods?.get(modId) },
+            )
             liveModStates.remove(modId)
             installedMods = withContext(Dispatchers.IO) { readInstalledMods() }
             setNote(Tone.OK, appContext.getString(R.string.mod_installed_note, info.displayName))

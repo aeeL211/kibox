@@ -39,18 +39,33 @@ class ModPackageManager(
         return null
     }
 
-    suspend fun install(info: ModPackageInfo, onState: suspend (PackageState) -> Unit) {
-        val cached = findCached(info)
-        val archive = if (cached != null) {
-            cached
-        } else {
-            onState(PackageState.Downloading(Phase.DOWNLOADING, 0L, info.size))
-            val temp = withContext(Dispatchers.IO) { downloadToTemp(info, onState) }
-            onState(PackageState.Downloading(Phase.VERIFYING, info.size, info.size))
-            withContext(Dispatchers.IO) { promoteCached(temp, info) }
+    suspend fun install(
+        info: ModPackageInfo,
+        onState: suspend (PackageState) -> Unit,
+        refreshInfo: suspend () -> ModPackageInfo? = { null },
+    ) {
+        var current = info
+        val cached = findCached(current)
+        val archive = cached ?: try {
+            download(current, onState)
+        } catch (e: IOException) {
+            val refreshed = refreshInfo()
+            if (refreshed == null || refreshed == current) throw e
+            current = refreshed
+            download(current, onState)
         }
-        onState(PackageState.Downloading(Phase.EXTRACTING, info.size, info.size))
-        withContext(Dispatchers.IO) { extractAndActivate(info, archive) }
+        onState(PackageState.Downloading(Phase.EXTRACTING, current.size, current.size))
+        withContext(Dispatchers.IO) { extractAndActivate(current, archive) }
+    }
+
+    private suspend fun download(
+        info: ModPackageInfo,
+        onState: suspend (PackageState) -> Unit,
+    ): File {
+        onState(PackageState.Downloading(Phase.DOWNLOADING, 0L, info.size))
+        val temp = withContext(Dispatchers.IO) { downloadToTemp(info, onState) }
+        onState(PackageState.Downloading(Phase.VERIFYING, info.size, info.size))
+        return withContext(Dispatchers.IO) { promoteCached(temp, info) }
     }
 
     /** Extracts cached packages that are missing from internal storage, offline. */

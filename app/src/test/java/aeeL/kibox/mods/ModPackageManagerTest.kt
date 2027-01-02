@@ -2,6 +2,8 @@ package aeeL.kibox.mods
 
 import java.io.File
 import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
@@ -187,6 +189,63 @@ class ModPackageManagerTest {
 
         primaryCopy.writeBytes(byteArrayOf(4, 5))
         assertNull(manager.findCached(info))
+    }
+
+    private fun servePackage(server: ServerSocket, responses: Int, body: ByteArray): Thread =
+        Thread {
+            repeat(responses) {
+                server.accept().use { socket ->
+                    val reader = socket.getInputStream().bufferedReader()
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                    }
+                    socket.getOutputStream().apply {
+                        write(
+                            ("HTTP/1.1 200 OK\r\n" +
+                                "Content-Length: ${body.size}\r\n" +
+                                "Connection: close\r\n\r\n").toByteArray()
+                        )
+                        write(body)
+                        flush()
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+    @Test
+    fun retriesWithRefreshedIndexWhenPackageChanged() {
+        val filesDir = temp.newFolder("files")
+        val cacheDir = temp.newFolder("cache")
+        val root = temp.newFolder("work")
+        val archive = validArchive(root)
+        val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
+        val thread = servePackage(server, 2, archive.readBytes())
+        try {
+            val url = "http://127.0.0.1:${server.localPort}/swl-1100.kmod"
+            val fresh = infoFor(archive).copy(url = url)
+            val stale = fresh.copy(size = archive.length() - 1)
+            var refreshCalls = 0
+            runBlocking {
+                manager(filesDir, cacheDir).install(
+                    stale,
+                    onState = {},
+                    refreshInfo = {
+                        refreshCalls++
+                        fresh
+                    },
+                )
+            }
+            assertEquals(1, refreshCalls)
+            val installed = ModStore(filesDir, cacheDir).activePackage("swl")
+            assertEquals(1100L, installed?.manifest?.versionCode)
+        } finally {
+            server.close()
+            thread.join(3000)
+        }
     }
 
     @Test
