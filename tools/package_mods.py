@@ -59,8 +59,8 @@ MODS = [
         "id": "bbr2",
         "name": "Beach Buggy Racing 2 Mod",
         "game": "com.vectorunit.cobalt.googleplay",
-        "versionCode": 104,
-        "versionName": "1.4",
+        "versionCode": 105,
+        "versionName": "1.5",
         "native": "lib/arm64-v8a/libbbr2mod.so",
         "dex": None,
         "settings": [
@@ -107,6 +107,7 @@ MODS = [
                 "default": 0,
             },
             {"type": "toggle", "key": "max_powerup_level", "label": "Max level powerup", "default": False},
+            {"type": "toggle", "key": "skip_tutorial", "label": "Skip tutorial 100%", "default": False},
         ],
         "notes": "",
     },

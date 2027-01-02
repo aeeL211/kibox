@@ -46,6 +46,17 @@ constexpr uintptr_t kDecorationObject = 0xe85000;
 constexpr uintptr_t kGameVm = 0xe88c00;
 constexpr uintptr_t kGlobalItems = 0xe85548;
 constexpr uintptr_t kPublishStats = 0x7c623c;
+constexpr uintptr_t kOnboardingIsFinished = 0x4f7f48;
+constexpr uintptr_t kOnboardingTrigger = 0x4f835c;
+constexpr uintptr_t kToolboxRefreshA = 0x5a245c;
+constexpr uintptr_t kToolboxRefreshB = 0x5a291c;
+constexpr uintptr_t kStartTutorialAction = 0x5b6cec;
+constexpr uintptr_t kCompleteOnboarding = 0x6ceb68;
+constexpr uintptr_t kOnboardingStepComplete = 0x6d0468;
+constexpr uintptr_t kOnboardingConfigFilter = 0x6d30a8;
+constexpr uintptr_t kOnboardingGameConfig = 0x76a2a4;
+constexpr uintptr_t kTutorialGameConfig = 0x76a8e0;
+constexpr uintptr_t kSetEntityBool = 0xb78674;
 constexpr uintptr_t kOwnedMapInsertDecal = 0x6db9b0;
 constexpr uintptr_t kOwnedMapErase = 0x6df030;
 constexpr uintptr_t kDecalQuantityGet = 0x6c1428;
@@ -76,6 +87,26 @@ constexpr uint32_t kAdsShowWord0 = 0xd101c3ffu;
 constexpr uint32_t kAdsShowWord1 = 0xa9037bfdu;
 constexpr uint32_t kPublishStatsWord0 = 0xfc1b0fe8u;
 constexpr uint32_t kPublishStatsWord1 = 0xa9017bfdu;
+constexpr uint32_t kOnboardingIsFinishedWord0 = 0x900049c8u;
+constexpr uint32_t kOnboardingIsFinishedWord1 = 0x52800060u;
+constexpr uint32_t kOnboardingTriggerWord0 = 0xa9be7bfdu;
+constexpr uint32_t kOnboardingTriggerWord1 = 0xf9000bf3u;
+constexpr uint32_t kToolboxRefreshAWord0 = 0xa9bd7bfdu;
+constexpr uint32_t kToolboxRefreshAWord1 = 0xf9000bf5u;
+constexpr uint32_t kToolboxRefreshBWord0 = 0xa9be7bfdu;
+constexpr uint32_t kToolboxRefreshBWord1 = 0xa9014ff4u;
+constexpr uint32_t kStartTutorialActionWord0 = 0xd10503ffu;
+constexpr uint32_t kStartTutorialActionWord1 = 0xa9117bfdu;
+constexpr uint32_t kCompleteOnboardingWord0 = 0xd104c3ffu;
+constexpr uint32_t kCompleteOnboardingWord1 = 0xa9117bfdu;
+constexpr uint32_t kOnboardingStepCompleteWord0 = 0xd10743ffu;
+constexpr uint32_t kOnboardingStepCompleteWord1 = 0xfd00b3e8u;
+constexpr uint32_t kOnboardingConfigFilterWord0 = 0xd10303ffu;
+constexpr uint32_t kOnboardingConfigFilterWord1 = 0xa9067bfdu;
+constexpr uint32_t kOnboardingGameConfigWord0 = 0xfc190fe8u;
+constexpr uint32_t kOnboardingGameConfigWord1 = 0xa9017bfdu;
+constexpr uint32_t kTutorialGameConfigWord0 = 0xa9ba7bfdu;
+constexpr uint32_t kTutorialGameConfigWord1 = 0xf9000bfcu;
 
 std::atomic<uintptr_t> gBias{0};
 std::atomic<bool> gPending{false};
@@ -97,6 +128,16 @@ void* gAdsPossibleOrig = nullptr;
 void* gAdsPreloadOrig = nullptr;
 void* gAdsShowOrig = nullptr;
 void* gPublishStatsOrig = nullptr;
+void* gOnboardingIsFinishedOrig = nullptr;
+void* gOnboardingTriggerOrig = nullptr;
+void* gToolboxRefreshAOrig = nullptr;
+void* gToolboxRefreshBOrig = nullptr;
+void* gStartTutorialActionOrig = nullptr;
+void* gCompleteOnboardingOrig = nullptr;
+void* gOnboardingStepCompleteOrig = nullptr;
+void* gOnboardingConfigFilterOrig = nullptr;
+void* gOnboardingGameConfigOrig = nullptr;
+void* gTutorialGameConfigOrig = nullptr;
 
 }  // namespace
 
@@ -707,6 +748,148 @@ void hookAdsShow(void* self, int32_t kind, void* id) {
   if (original) original(self, kind, id);
 }
 
+struct RawScriptValue {
+  uint64_t type;
+  uint64_t value;
+};
+
+bool skipTutorialOn() {
+  return features().skipTutorial.load(std::memory_order_relaxed);
+}
+
+// The tutorial hooks only run on the game thread; these guards restore the
+// profile fields before the original call returns.
+struct TransientByte {
+  volatile uint8_t* address;
+  uint8_t saved;
+
+  TransientByte(uint8_t* target, uint8_t value)
+      : address(target), saved(*target) {
+    *address = value;
+  }
+  ~TransientByte() { *address = saved; }
+};
+
+struct TransientStep {
+  volatile int32_t* address;
+  int32_t saved;
+
+  TransientStep(int32_t* target, int32_t value)
+      : address(target), saved(*target) {
+    *address = value;
+  }
+  ~TransientStep() { *address = saved; }
+};
+
+uint8_t* tutorialProfile(uintptr_t bias) {
+  if (!skipTutorialOn() || !bias) return nullptr;
+  return static_cast<uint8_t*>(activeProfile(bias));
+}
+
+RawScriptValue hookOnboardingIsFinished(void* self) {
+  if (skipTutorialOn()) return RawScriptValue{3, 1};
+  auto original = reinterpret_cast<RawScriptValue (*)(void*)>(
+      gOnboardingIsFinishedOrig);
+  return original ? original(self) : RawScriptValue{3, 0};
+}
+
+void* hookOnboardingTrigger(void* self, void* arg) {
+  auto original =
+      reinterpret_cast<void* (*)(void*, void*)>(gOnboardingTriggerOrig);
+  if (!original) return nullptr;
+  uint8_t* profile =
+      tutorialProfile(gBias.load(std::memory_order_acquire));
+  if (!profile) return original(self, arg);
+  TransientByte finished(profile + 1136, 1);
+  return original(self, arg);
+}
+
+void forceOnboardingFinishedProperty(void* self) {
+  if (!self || !skipTutorialOn()) return;
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
+  if (!bias) return;
+  using SetBoolFn = void (*)(void*, const char*, bool);
+  reinterpret_cast<SetBoolFn>(bias + kSetEntityBool)(
+      static_cast<char*>(self) + 0x110, "OnboardingFinished", true);
+}
+
+void hookToolboxRefreshA(void* self) {
+  auto original = reinterpret_cast<void (*)(void*)>(gToolboxRefreshAOrig);
+  if (original) original(self);
+  forceOnboardingFinishedProperty(self);
+}
+
+void hookToolboxRefreshB(void* self) {
+  auto original = reinterpret_cast<void (*)(void*)>(gToolboxRefreshBOrig);
+  if (original) original(self);
+  forceOnboardingFinishedProperty(self);
+}
+
+void* hookStartTutorialAction(void* self) {
+  if (skipTutorialOn()) return nullptr;
+  auto original = reinterpret_cast<void* (*)(void*)>(gStartTutorialActionOrig);
+  return original ? original(self) : nullptr;
+}
+
+bool hookCompleteOnboarding(void* profile) {
+  if (skipTutorialOn()) return true;
+  auto original = reinterpret_cast<bool (*)(void*)>(gCompleteOnboardingOrig);
+  return original ? original(profile) : false;
+}
+
+void hookOnboardingStepComplete(void* profile) {
+  if (skipTutorialOn()) return;
+  auto original =
+      reinterpret_cast<void (*)(void*)>(gOnboardingStepCompleteOrig);
+  if (original) original(profile);
+}
+
+void hookOnboardingConfigFilter(void* config) {
+  auto original =
+      reinterpret_cast<void (*)(void*)>(gOnboardingConfigFilterOrig);
+  if (!original) return;
+  uint8_t* profile =
+      tutorialProfile(gBias.load(std::memory_order_acquire));
+  if (!profile) {
+    original(config);
+    return;
+  }
+  TransientByte finished(profile + 1136, 1);
+  original(config);
+}
+
+void hookOnboardingGameConfig(void* config) {
+  auto original =
+      reinterpret_cast<void (*)(void*)>(gOnboardingGameConfigOrig);
+  if (!original) return;
+  uint8_t* profile =
+      tutorialProfile(gBias.load(std::memory_order_acquire));
+  if (!profile) {
+    original(config);
+    return;
+  }
+  TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
+  original(config);
+}
+
+void hookTutorialGameConfig(void* config) {
+  auto original = reinterpret_cast<void (*)(void*)>(gTutorialGameConfigOrig);
+  if (!original) return;
+  uintptr_t bias = gBias.load(std::memory_order_acquire);
+  uint8_t* profile = tutorialProfile(bias);
+  if (!profile) {
+    original(config);
+    return;
+  }
+  using ConfigFn = void (*)(void*);
+  ConfigFn onboarding =
+      gOnboardingGameConfigOrig
+          ? reinterpret_cast<ConfigFn>(gOnboardingGameConfigOrig)
+          : reinterpret_cast<ConfigFn>(bias + kOnboardingGameConfig);
+  TransientStep step(reinterpret_cast<int32_t*>(profile + 1140), -1);
+  onboarding(config);
+}
+
 const char* stringAt(const void* base, uintptr_t offset) {
   if (!base) return nullptr;
   const auto* bytes = static_cast<const uint8_t*>(base) + offset;
@@ -969,6 +1152,60 @@ void installBbr2Hooks() {
   } else {
     LOGE("publishStats signature mismatch");
   }
+
+  auto installOnboardingHook = [&](uintptr_t offset, uint32_t word0,
+                                   uint32_t word1, const char* name,
+                                   void* hook, void** original) {
+    const uintptr_t site = bias + offset;
+    if (matchesPrologue(site, word0, word1)) {
+      installAddrHook(site, hook, original, name);
+    } else {
+      LOGE("%s signature mismatch", name);
+    }
+  };
+  installOnboardingHook(kOnboardingIsFinished, kOnboardingIsFinishedWord0,
+                        kOnboardingIsFinishedWord1, "onboardingIsFinished",
+                        reinterpret_cast<void*>(&hookOnboardingIsFinished),
+                        &gOnboardingIsFinishedOrig);
+  installOnboardingHook(kOnboardingTrigger, kOnboardingTriggerWord0,
+                        kOnboardingTriggerWord1, "onboardingTrigger",
+                        reinterpret_cast<void*>(&hookOnboardingTrigger),
+                        &gOnboardingTriggerOrig);
+  installOnboardingHook(kToolboxRefreshA, kToolboxRefreshAWord0,
+                        kToolboxRefreshAWord1, "toolboxRefreshA",
+                        reinterpret_cast<void*>(&hookToolboxRefreshA),
+                        &gToolboxRefreshAOrig);
+  installOnboardingHook(kToolboxRefreshB, kToolboxRefreshBWord0,
+                        kToolboxRefreshBWord1, "toolboxRefreshB",
+                        reinterpret_cast<void*>(&hookToolboxRefreshB),
+                        &gToolboxRefreshBOrig);
+  installOnboardingHook(kStartTutorialAction, kStartTutorialActionWord0,
+                        kStartTutorialActionWord1, "startTutorialAction",
+                        reinterpret_cast<void*>(&hookStartTutorialAction),
+                        &gStartTutorialActionOrig);
+  installOnboardingHook(kCompleteOnboarding, kCompleteOnboardingWord0,
+                        kCompleteOnboardingWord1, "completeOnboarding",
+                        reinterpret_cast<void*>(&hookCompleteOnboarding),
+                        &gCompleteOnboardingOrig);
+  installOnboardingHook(kOnboardingStepComplete, kOnboardingStepCompleteWord0,
+                        kOnboardingStepCompleteWord1,
+                        "onboardingStepComplete",
+                        reinterpret_cast<void*>(&hookOnboardingStepComplete),
+                        &gOnboardingStepCompleteOrig);
+  installOnboardingHook(kOnboardingConfigFilter,
+                        kOnboardingConfigFilterWord0,
+                        kOnboardingConfigFilterWord1,
+                        "onboardingConfigFilter",
+                        reinterpret_cast<void*>(&hookOnboardingConfigFilter),
+                        &gOnboardingConfigFilterOrig);
+  installOnboardingHook(kOnboardingGameConfig, kOnboardingGameConfigWord0,
+                        kOnboardingGameConfigWord1, "onboardingGameConfig",
+                        reinterpret_cast<void*>(&hookOnboardingGameConfig),
+                        &gOnboardingGameConfigOrig);
+  installOnboardingHook(kTutorialGameConfig, kTutorialGameConfigWord0,
+                        kTutorialGameConfigWord1, "tutorialGameConfig",
+                        reinterpret_cast<void*>(&hookTutorialGameConfig),
+                        &gTutorialGameConfigOrig);
   LOGI("BBR2 hooks installed: %d", countHookInstalled());
   gPending.store(true, std::memory_order_release);
 }

@@ -20,6 +20,7 @@ struct Features {
   std::atomic<int32_t> level{-1};
   std::atomic<int32_t> powerUpItems{-1};
   std::atomic<bool> maxPowerUpLevel{false};
+  std::atomic<bool> skipTutorial{false};
 };
 
 Features& features();

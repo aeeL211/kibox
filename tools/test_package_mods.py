@@ -107,17 +107,17 @@ def main() -> None:
             meta = json.loads((out / "meta" / "swl.json").read_text(encoding="utf-8"))
             assert meta["versionCode"] == 1200
 
-        with zipfile.ZipFile(out / "bbr2-104.kmod") as archive:
+        with zipfile.ZipFile(out / "bbr2-105.kmod") as archive:
             names = set(archive.namelist())
             assert names == {"mod.json", "lib/arm64-v8a/libbbr2mod.so"}, names
             manifest = json.loads(archive.read("mod.json"))
             assert manifest["game"] == "com.vectorunit.cobalt.googleplay"
             assert "entry" not in manifest
             assert manifest["dex"] is None
-            assert len(manifest["settings"]) == 11
+            assert len(manifest["settings"]) == 12
             assert manifest["files"]["lib/arm64-v8a/libbbr2mod.so"] == hashlib.sha256(b"bbr2-so").hexdigest()
             meta = json.loads((out / "meta" / "bbr2.json").read_text(encoding="utf-8"))
-            assert meta["versionCode"] == 104
+            assert meta["versionCode"] == 105
         print("package_mods self-check passed")
 
 

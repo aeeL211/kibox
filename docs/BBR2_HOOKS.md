@@ -65,6 +65,16 @@ For build 506 the useful layout anchors are: `.text` at `0x485000` (size
 | `kAdsPreload` | `0x7c5278` | `0xd10183ff`, `0xa9027bfd` | void, args `(self, kind, id)` | Native bridge for Java `preloadInterstitialAd` (kind 0) / `preloadRewardedAd` (kind 1) |
 | `kAdsShow` | `0x7c5460` | `0xd101c3ff`, `0xa9037bfd` | void, args `(self, kind, id)` | Native bridge for Java `showInterstitialAd` (kind 0) / `showRewardedAd` (kind 1) |
 | `kPublishStats` | `0x7c623c` | `0xfc1b0fe8`, `0xa9017bfd` | void, args `(x0, x1, x2)` | Publishes profile stats to the HUD/script layer |
+| `kOnboardingIsFinished` | `0x4f7f48` | `0x900049c8`, `0x52800060` | 16-byte `RawScriptValue` in `x0/x1`, arg `(self)` | Onboarding script `"IsFinished"` callback |
+| `kOnboardingTrigger` | `0x4f835c` | `0xa9be7bfd`, `0xf9000bf3` | returns `x0=0`, args `(self, arg)` | Onboarding step `"Trigger"` callback |
+| `kToolboxRefreshA` | `0x5a245c` | `0xa9bd7bfd`, `0xf9000bf5` | void, arg `(self)` | Toolbox property refresh (`OnboardingFinished`) |
+| `kToolboxRefreshB` | `0x5a291c` | `0xa9be7bfd`, `0xa9014ff4` | void, arg `(self)` | Second toolbox property refresh path |
+| `kStartTutorialAction` | `0x5b6cec` | `0xd10503ff`, `0xa9117bfd` | returns `x0=0`, arg `(self)` | `VuStartTutorialUIAction` execute |
+| `kCompleteOnboarding` | `0x6ceb68` | `0xd104c3ff`, `0xa9117bfd` | plain `bool` in `w0`, arg `(profile)` | Real onboarding completion writer |
+| `kOnboardingStepComplete` | `0x6d0468` | `0xd10743ff`, `0xfd00b3e8` | void, arg `(profile)` | Advances onboarding step and fires finish |
+| `kOnboardingConfigFilter` | `0x6d30a8` | `0xd10303ff`, `0xa9067bfd` | void, arg `(config)` | Removes or injects onboarding config entries |
+| `kOnboardingGameConfig` | `0x76a2a4` | `0xfc190fe8`, `0xa9017bfd` | void, arg `(config)` | Selects config for `"Onboarding"` mode |
+| `kTutorialGameConfig` | `0x76a8e0` | `0xa9ba7bfd`, `0xf9000bfc` | void, arg `(config)` | Selects tutorial-specific config for `"Tutorial"` mode |
 
 The mod is native-only: there is no menu dex, floating icon or in-game overlay.
 The host settings panel writes the schema declared in `tools/package_mods.py`
@@ -72,8 +82,9 @@ to the settings file; `JNI_OnLoad` discovers its path through the Java system
 property `kibox.mod.settings` and a worker thread polls the file every 500 ms.
 The settings keys are `unlock_drivers`, `unlock_cars`, `unlock_driver_skins`,
 `unlock_car_skins`, `free_iap`, `disable_ads` (default on), `custom_design`,
-`set_xp`, `set_level`, `set_powerup`, and `max_powerup_level`. A value of `0`
-for a numeric setting stores `-1` (override off).
+`set_xp`, `set_level`, `set_powerup`, `max_powerup_level`, and
+`skip_tutorial` (default off). A value of `0` for a numeric setting stores `-1`
+(override off).
 
 Feature behavior:
 
@@ -118,6 +129,39 @@ Feature behavior:
 - The removed features (coins, gems, richest chest, decals menu) have no
   native code, hook, or settings key anymore; while a toggle is off its proxy
   forwards to the original pointer.
+- `skip_tutorial` is a live, non-persistent override. It never writes the
+  profile bytes `+1136` (`OnboardingFinished`) or `+1140` (`OnboardingStep`);
+  short-lived transient values are restored before the original call returns.
+  With the toggle off, every proxy forwards to the original pointer.
+
+## Skip tutorial hooks
+
+The active profile is `*[bias + 0xe84ff0]`. Its onboarding fields are
+`+1136 u8 OnboardingFinished` and `+1140 i32 OnboardingStep` (constructor
+`0x6d3854`, serializer `0x6d5628`, deserializer `0x6d4764`). While
+`skip_tutorial` is on, the hooks make the game observe a finished tutorial
+without persisting anything:
+
+- `0x4f7f48` returns `{type=3, value=1}` directly. `0x4f835c` runs the
+  original `"Trigger"` with transient `profile[1136]=1`, selecting the
+  existing `"Complete"` callback branch.
+- `0x5a245c` and `0x5a291c` run their refresh, then force the entity property
+  `"OnboardingFinished"` to `true` via `0xb78674(self+0x110, key, true)`.
+- `0x5b6cec` returns null without firing `"OnStartTutorial"`.
+- `0x6ceb68` returns `true` and `0x6d0468` returns early, so `"Skip"`,
+  step completion, and completion callbacks cannot mutate the profile or fire
+  `"OnOnboardingFinished"` while skipping.
+- `0x6d30a8` runs with transient `profile[1136]=1` to take the sanitize branch
+  that removes onboarding config entries.
+- `0x76a2a4` runs with transient `profile[1140]=-1` so invalid-step handling
+  falls back to the default game configuration. `0x76a8e0` is redirected to
+  `0x76a2a4` (or its stored original pointer) with the same transient step.
+
+`0x4f8044` (`"Skip"` action) needs no hook because its only profile mutation is
+inside `0x6ceb68`. `0x75de88` is intentionally untouched so achievement
+`F2P_ACH_11` is not granted without real onboarding completion. All sites check
+their two-word prologue and fail closed to vanilla; the transient writes assume
+the hooks run on the game thread.
 
 ## Unlock and skin query hooks
 
@@ -390,6 +434,7 @@ The mod shortcut when `freeIap` is on:
 | `0x8d08b0`, `0x8d08e0`, `0x8d093c` | other `ScriptValue` setters |
 | `0x8d3658` | JSON serialize |
 | `0xb77488` | dotted-path lookup (delimiter `'.'`) |
+| `0xb78674` | set bool entity property `(properties, const char* key, bool value)` |
 | `0xb92048` | split dotted path |
 | `0xb77c7c` | integer delta helper |
 | `0x9be7c0` | invoke script VM event |
@@ -535,3 +580,12 @@ and `.rela.dyn`.
   mod item quantity top-up through the `ctx+0x338` map).
 - Confirm on device that all eight vehicle modification vectors receive
   quantities and that `max_powerup_level` stops at each power-up's own cap.
+- Confirm `skip_tutorial` with statically derived sites on device: a fresh
+  profile enters the normal front end without onboarding/tutorial HUD or races,
+  the profile file keeps `OnboardingFinished`/`OnboardingStep` unchanged while
+  skipping, and toggling it off restores the saved onboarding step. Also check
+  that redirecting `0x76a8e0` to `0x76a2a4` with step `-1` uses the default game
+  config and that the `"Complete"` callback from `0x4f835c` leaves no pending UI
+  state waiting for `"OnOnboardingFinished"`.
+- `skip_tutorial` does not grant achievement `F2P_ACH_11` (`0x75de88` is
+  untouched); confirm this matches the operator's expectation.
