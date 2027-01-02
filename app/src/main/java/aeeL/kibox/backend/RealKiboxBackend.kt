@@ -892,7 +892,8 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
         val current = activeComponents[id]
         val currentVersion = current?.manifest?.versionCode ?: 0L
         var entry = componentIndex[id]
-        if (entry == null || entry.versionCode <= currentVersion) {
+        val localUpdate = componentPackageManager.findLocalUpdate(id, currentVersion)
+        if ((entry == null || entry.versionCode <= currentVersion) && localUpdate == null) {
             val fresh = loadFreshIndex()
             if (fresh != null) {
                 activeComponents = withContext(Dispatchers.IO) {
@@ -901,7 +902,6 @@ class RealKiboxBackend(context: Context) : KiboxBackend {
                 entry = fresh.components[id] ?: entry
             }
         }
-        val localUpdate = componentPackageManager.findLocalUpdate(id, currentVersion)
         val useLocal = localUpdate != null &&
             localUpdate.versionCode > (entry?.versionCode ?: Long.MIN_VALUE)
         if (entry == null && !useLocal) {

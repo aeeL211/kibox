@@ -224,6 +224,8 @@ class ComponentPackageManagerTest {
 
         older.copyTo(File(packagesDir, older.name), overwrite = true)
         newer.copyTo(File(packagesDir, newer.name), overwrite = true)
+        File(packagesDir, "gms-252432099.kzip.tmp").writeText("temp")
+        File(packagesDir, "gms-abc.kzip").writeText("other")
         File(packagesDir, "other-252432099.kzip").writeText("other")
 
         val update = manager.findLocalUpdate("gms", 252432038)
