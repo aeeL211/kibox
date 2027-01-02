@@ -67,11 +67,9 @@ For build 506 the useful layout anchors are: `.text` at `0x485000` (size
 | `kPublishStats` | `0x7c623c` | `0xfc1b0fe8`, `0xa9017bfd` | void, args `(x0, x1, x2)` | Publishes profile stats to the HUD/script layer |
 | `kOnboardingIsFinished` | `0x4f7f48` | `0x900049c8`, `0x52800060` | 16-byte `RawScriptValue` in `x0/x1`, arg `(self)` | Onboarding script `"IsFinished"` callback |
 | `kOnboardingTrigger` | `0x4f835c` | `0xa9be7bfd`, `0xf9000bf3` | returns `x0=0`, args `(self, arg)` | Onboarding step `"Trigger"` callback |
-| `kGamePathTrigger` | `0x4f79c0` | `0xa9bf7bfd`, `0x910003fd` | void, arg `(self)` | `"Game Path"` property callback (`mode+8`); redirects Tutorial to Simple when skipping |
-| `kGameTypeTrigger` | `0x4f7cac` | `0xa9bf7bfd`, `0x910003fd` | void, arg `(self)` | `"Game Type"` property callback (`mode+12`); redirects Tutorial to Race when skipping |
 | `kToolboxRefreshA` | `0x5a245c` | `0xa9bd7bfd`, `0xf9000bf5` | void, arg `(self)` | Toolbox property refresh (`OnboardingFinished`) |
 | `kToolboxRefreshB` | `0x5a291c` | `0xa9be7bfd`, `0xa9014ff4` | void, arg `(self)` | Second toolbox property refresh path |
-| `kStartTutorialAction` | `0x5b6cec` | `0xd10503ff`, `0xa9117bfd` | returns `x0=0`, arg `(self)` | `VuStartTutorialUIAction` execute |
+| `kStartTutorialAction` | `0x5b6cec` | `0xd10503ff`, `0xa9117bfd` | returns `x0=0`, arg `(self)` | `VuStartTutorialUIAction` execute; persists onboarding then forwards so tutorial Play works |
 | `kCompleteOnboarding` | `0x6ceb68` | `0xd104c3ff`, `0xa9117bfd` | plain `bool` in `w0`, arg `(profile)` | Real onboarding completion writer |
 | `kOnboardingStepComplete` | `0x6d0468` | `0xd10743ff`, `0xfd00b3e8` | void, arg `(profile)` | Advances onboarding step and fires finish |
 | `kOnboardingConfigFilter` | `0x6d30a8` | `0xd10303ff`, `0xa9067bfd` | void, arg `(config)` | Removes or injects onboarding config entries |
@@ -140,9 +138,9 @@ Feature behavior:
   permanently and firing `"OnOnboardingFinished"` once on the game thread.
   Turning the toggle off leaves the profile completed. Config builders still
   use a transient `profile[+1140] = -1` that is restored before returning,
-  then trim the config vector to its base entry. While the toggle is on, the
-  `"Game Path"`/`"Game Type"` callbacks remap Tutorial path/type to
-  Simple/Race so the tutorial front-end screen and layout are not selected.
+  then trim the config vector to its base entry. The initial tutorial screen
+  and its Play action stay intact: `0x5b6cec` still forwards to the original so
+  `"OnStartTutorial"` fires and the tutorial remains playable.
 - `unlimited_ability` hooks the ability use gate `0x67e834`; only for the
   local player racer (`0x6a47e8()` returns the local player racer, compared
   with the manager's racer at `self+8`) it restores the
@@ -177,16 +175,8 @@ and persist `profile[+1136] = 1` through `0x6ceb68`, which also fires
 - `0x5a245c` and `0x5a291c` run their refresh, persist completion, then force
   the entity property `"OnboardingFinished"` to `true` via
   `0xb78674(self+0x110, key, true)`.
-- `0x5b6cec` persists completion and returns null without firing
-  `"OnStartTutorial"`.
-- `0x4f79c0` (`"Game Path"` callback) and `0x4f7cac` (`"Game Type"` callback)
-  run the original lookup then remap `mode+8` from Game Path `2` (Tutorial) to
-  `8` (Simple) and `mode+12` from Game Type `1` (Tutorial) to `0` (Race). The
-  mode object is `*[bias + 0xe85538]`. The screen factory (`0x72f480`) picks
-  the tutorial screen class from `mode+12`, and the screen open path
-  (`0x72e534`) chooses the `"Tutorial"` layout name when `mode+8 == 2`, so the
-  remap makes the game build the normal `"Game"` layout/race screen and Play
-  enters the standard race flow instead of a dead tutorial screen.
+- `0x5b6cec` persists completion, then runs the original so the tutorial Play
+  button still fires `"OnStartTutorial"`.
 - `0x6ceb68` calls the real completion path and returns `true`; `0x6d0468`
   also persists completion and returns without advancing the step.
 - `0x6d30a8` persists completion and runs the sanitize branch that removes
@@ -651,12 +641,11 @@ from the new build.
   mod item quantity top-up through the `ctx+0x338` map).
 - Confirm on device that all eight vehicle modification vectors receive
   quantities and that `max_powerup_level` stops at each power-up's own cap.
-- Confirm `skip_tutorial` with statically derived sites on device: a fresh
-  profile enters the normal front end without onboarding/tutorial HUD or races,
-  the profile file keeps `OnboardingFinished`/`OnboardingStep` unchanged while
-  skipping, and toggling it off restores the saved onboarding step. Also check
-  that redirecting `0x76a8e0` to `0x76a2a4` with step `-1` uses the default game
-  config and that the `"Complete"` callback from `0x4f835c` leaves no pending UI
-  state waiting for `"OnOnboardingFinished"`.
+- Confirm `skip_tutorial` with statically derived sites on device: onboarding is
+  skipped and persisted as finished, a fresh profile still reaches the initial
+  tutorial screen and its Play button starts the tutorial, and toggling the
+  toggle off restores normal onboarding behavior. Also check that the
+  `"Complete"` callback from `0x4f835c` leaves no pending UI state waiting for
+  `"OnOnboardingFinished"`.
 - `skip_tutorial` does not grant achievement `F2P_ACH_11` (`0x75de88` is
   untouched); confirm this matches the operator's expectation.

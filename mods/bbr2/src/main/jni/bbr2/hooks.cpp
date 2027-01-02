@@ -48,8 +48,6 @@ constexpr uintptr_t kGlobalItems = 0xe85548;
 constexpr uintptr_t kPublishStats = 0x7c623c;
 constexpr uintptr_t kOnboardingIsFinished = 0x4f7f48;
 constexpr uintptr_t kOnboardingTrigger = 0x4f835c;
-constexpr uintptr_t kGamePathTrigger = 0x4f79c0;
-constexpr uintptr_t kGameTypeTrigger = 0x4f7cac;
 constexpr uintptr_t kToolboxRefreshA = 0x5a245c;
 constexpr uintptr_t kToolboxRefreshB = 0x5a291c;
 constexpr uintptr_t kStartTutorialAction = 0x5b6cec;
@@ -58,11 +56,6 @@ constexpr uintptr_t kOnboardingStepComplete = 0x6d0468;
 constexpr uintptr_t kOnboardingConfigFilter = 0x6d30a8;
 constexpr uintptr_t kOnboardingGameConfig = 0x76a2a4;
 constexpr uintptr_t kTutorialGameConfig = 0x76a8e0;
-constexpr uintptr_t kGameMode = 0xe85538;
-constexpr uint32_t kGamePathTutorial = 2;
-constexpr uint32_t kGamePathSimple = 8;
-constexpr uint32_t kGameTypeTutorial = 1;
-constexpr uint32_t kGameTypeRace = 0;
 constexpr uintptr_t kAbilityUse = 0x67e834;
 constexpr uintptr_t kAbilityDecrement = 0x661234;
 constexpr uintptr_t kPowerupUse = 0x67e424;
@@ -103,10 +96,6 @@ constexpr uint32_t kOnboardingIsFinishedWord0 = 0x900049c8u;
 constexpr uint32_t kOnboardingIsFinishedWord1 = 0x52800060u;
 constexpr uint32_t kOnboardingTriggerWord0 = 0xa9be7bfdu;
 constexpr uint32_t kOnboardingTriggerWord1 = 0xf9000bf3u;
-constexpr uint32_t kGamePathTriggerWord0 = 0xa9bf7bfdu;
-constexpr uint32_t kGamePathTriggerWord1 = 0x910003fdu;
-constexpr uint32_t kGameTypeTriggerWord0 = 0xa9bf7bfdu;
-constexpr uint32_t kGameTypeTriggerWord1 = 0x910003fdu;
 constexpr uint32_t kToolboxRefreshAWord0 = 0xa9bd7bfdu;
 constexpr uint32_t kToolboxRefreshAWord1 = 0xf9000bf5u;
 constexpr uint32_t kToolboxRefreshBWord0 = 0xa9be7bfdu;
@@ -154,8 +143,6 @@ void* gAdsShowOrig = nullptr;
 void* gPublishStatsOrig = nullptr;
 void* gOnboardingIsFinishedOrig = nullptr;
 void* gOnboardingTriggerOrig = nullptr;
-void* gGamePathTriggerOrig = nullptr;
-void* gGameTypeTriggerOrig = nullptr;
 void* gToolboxRefreshAOrig = nullptr;
 void* gToolboxRefreshBOrig = nullptr;
 void* gStartTutorialActionOrig = nullptr;
@@ -797,38 +784,6 @@ bool skipTutorialOn() {
   return features().skipTutorial.load(std::memory_order_relaxed);
 }
 
-uint32_t* gameModeField(uintptr_t bias, uintptr_t offset) {
-  if (!bias) return nullptr;
-  char* mode = *reinterpret_cast<char**>(bias + kGameMode);
-  return mode ? reinterpret_cast<uint32_t*>(mode + offset) : nullptr;
-}
-
-// Tutorial scene scripts set "Game Path"/"Game Type" to Tutorial, which selects
-// the tutorial layout and screen class. Remap both so the normal race flow runs.
-void hookGamePathTrigger(void* self) {
-  auto original = reinterpret_cast<void (*)(void*)>(gGamePathTriggerOrig);
-  if (!original) return;
-  original(self);
-  if (!skipTutorialOn()) return;
-  uint32_t* path = gameModeField(gBias.load(std::memory_order_acquire), 8);
-  if (path && *path == kGamePathTutorial) {
-    *path = kGamePathSimple;
-    LOGI("Tutorial game path redirected to Simple");
-  }
-}
-
-void hookGameTypeTrigger(void* self) {
-  auto original = reinterpret_cast<void (*)(void*)>(gGameTypeTriggerOrig);
-  if (!original) return;
-  original(self);
-  if (!skipTutorialOn()) return;
-  uint32_t* type = gameModeField(gBias.load(std::memory_order_acquire), 12);
-  if (type && *type == kGameTypeTutorial) {
-    *type = kGameTypeRace;
-    LOGI("Tutorial game type redirected to Race");
-  }
-}
-
 // The game's complete-onboarding path sets profile[1136] = 1 and fires
 // "OnOnboardingFinished". Calling it once persists completion across restarts,
 // including after the toggle is turned off.
@@ -900,8 +855,8 @@ void hookToolboxRefreshB(void* self) {
 void* hookStartTutorialAction(void* self) {
   if (skipTutorialOn()) {
     persistOnboarding(gBias.load(std::memory_order_acquire));
-    return nullptr;
   }
+  // Keep the tutorial Play button working; the original fires OnStartTutorial.
   auto original = reinterpret_cast<void* (*)(void*)>(gStartTutorialActionOrig);
   return original ? original(self) : nullptr;
 }
@@ -1297,12 +1252,6 @@ void installBbr2Hooks() {
       {kOnboardingTrigger, kOnboardingTriggerWord0, kOnboardingTriggerWord1,
        "onboardingTrigger", reinterpret_cast<void*>(&hookOnboardingTrigger),
        &gOnboardingTriggerOrig},
-      {kGamePathTrigger, kGamePathTriggerWord0, kGamePathTriggerWord1,
-       "gamePathTrigger", reinterpret_cast<void*>(&hookGamePathTrigger),
-       &gGamePathTriggerOrig},
-      {kGameTypeTrigger, kGameTypeTriggerWord0, kGameTypeTriggerWord1,
-       "gameTypeTrigger", reinterpret_cast<void*>(&hookGameTypeTrigger),
-       &gGameTypeTriggerOrig},
       {kToolboxRefreshA, kToolboxRefreshAWord0, kToolboxRefreshAWord1,
        "toolboxRefreshA", reinterpret_cast<void*>(&hookToolboxRefreshA),
        &gToolboxRefreshAOrig},

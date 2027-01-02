@@ -145,16 +145,6 @@
         "Complete"
       ]
     },
-    "kGamePathTrigger": {
-      "old": 5208512,
-      "length": 16,
-      "signature": "c4a875ad6cb3ad8502e582e50ab41da258ad8e9d29e74f48fc6bbbba7ac5e86d"
-    },
-    "kGameTypeTrigger": {
-      "old": 5209260,
-      "length": 16,
-      "signature": "e686b7f7aed659aee53aa2dc6094d0a51c954a63ee8d174d901b861f1f85a4b3"
-    },
     "kToolboxRefreshA": {
       "old": 5907548,
       "length": 43,

@@ -59,8 +59,8 @@ MODS = [
         "id": "bbr2",
         "name": "Beach Buggy Racing 2 Mod",
         "game": "com.vectorunit.cobalt.googleplay",
-        "versionCode": 108,
-        "versionName": "1.8",
+        "versionCode": 109,
+        "versionName": "1.9",
         "native": "lib/arm64-v8a/libbbr2mod.so",
         "dex": None,
         "settings": [
