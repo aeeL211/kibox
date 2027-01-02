@@ -67,6 +67,8 @@ For build 506 the useful layout anchors are: `.text` at `0x485000` (size
 | `kPublishStats` | `0x7c623c` | `0xfc1b0fe8`, `0xa9017bfd` | void, args `(x0, x1, x2)` | Publishes profile stats to the HUD/script layer |
 | `kOnboardingIsFinished` | `0x4f7f48` | `0x900049c8`, `0x52800060` | 16-byte `RawScriptValue` in `x0/x1`, arg `(self)` | Onboarding script `"IsFinished"` callback |
 | `kOnboardingTrigger` | `0x4f835c` | `0xa9be7bfd`, `0xf9000bf3` | returns `x0=0`, args `(self, arg)` | Onboarding step `"Trigger"` callback |
+| `kGamePathTrigger` | `0x4f79c0` | `0xa9bf7bfd`, `0x910003fd` | void, arg `(self)` | `"Game Path"` property callback (`mode+8`); redirects Tutorial to Simple when skipping |
+| `kGameTypeTrigger` | `0x4f7cac` | `0xa9bf7bfd`, `0x910003fd` | void, arg `(self)` | `"Game Type"` property callback (`mode+12`); redirects Tutorial to Race when skipping |
 | `kToolboxRefreshA` | `0x5a245c` | `0xa9bd7bfd`, `0xf9000bf5` | void, arg `(self)` | Toolbox property refresh (`OnboardingFinished`) |
 | `kToolboxRefreshB` | `0x5a291c` | `0xa9be7bfd`, `0xa9014ff4` | void, arg `(self)` | Second toolbox property refresh path |
 | `kStartTutorialAction` | `0x5b6cec` | `0xd10503ff`, `0xa9117bfd` | returns `x0=0`, arg `(self)` | `VuStartTutorialUIAction` execute |
@@ -138,7 +140,9 @@ Feature behavior:
   permanently and firing `"OnOnboardingFinished"` once on the game thread.
   Turning the toggle off leaves the profile completed. Config builders still
   use a transient `profile[+1140] = -1` that is restored before returning,
-  then trim the config vector to its base entry.
+  then trim the config vector to its base entry. While the toggle is on, the
+  `"Game Path"`/`"Game Type"` callbacks remap Tutorial path/type to
+  Simple/Race so the tutorial front-end screen and layout are not selected.
 - `unlimited_ability` hooks the ability use gate `0x67e834`; only for the
   local player racer (`0x6a47e8()` returns the local player racer, compared
   with the manager's racer at `self+8`) it restores the
@@ -175,6 +179,14 @@ and persist `profile[+1136] = 1` through `0x6ceb68`, which also fires
   `0xb78674(self+0x110, key, true)`.
 - `0x5b6cec` persists completion and returns null without firing
   `"OnStartTutorial"`.
+- `0x4f79c0` (`"Game Path"` callback) and `0x4f7cac` (`"Game Type"` callback)
+  run the original lookup then remap `mode+8` from Game Path `2` (Tutorial) to
+  `8` (Simple) and `mode+12` from Game Type `1` (Tutorial) to `0` (Race). The
+  mode object is `*[bias + 0xe85538]`. The screen factory (`0x72f480`) picks
+  the tutorial screen class from `mode+12`, and the screen open path
+  (`0x72e534`) chooses the `"Tutorial"` layout name when `mode+8 == 2`, so the
+  remap makes the game build the normal `"Game"` layout/race screen and Play
+  enters the standard race flow instead of a dead tutorial screen.
 - `0x6ceb68` calls the real completion path and returns `true`; `0x6d0468`
   also persists completion and returns without advancing the step.
 - `0x6d30a8` persists completion and runs the sanitize branch that removes
